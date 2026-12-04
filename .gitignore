@@ -1,0 +1,12 @@
+grab.keystore
+signing.properties
+*.apk
+*.idsig
+classes/
+dexout/
+gen/
+base.apk
+unsigned.apk
+aligned.apk
+res.zip
+deps/
