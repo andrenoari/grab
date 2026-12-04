@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
         ytdlDir.mkdirs();
         NotificationChannel ch = new NotificationChannel("dl", "Downloads", NotificationManager.IMPORTANCE_LOW);
         nm.createNotificationChannel(ch);
+        new Thread(() -> engineInit(), "grab-init").start();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
         }
@@ -1057,6 +1058,16 @@ public class MainActivity extends Activity {
 
     boolean ytdlMarker() { return new File(getFilesDir(), "ytdl_ready").exists(); }
 
+    boolean engineInited = false;
+
+    /** init must run once per app start: the engine's own flag resets when the process dies */
+    void engineInit() {
+        if (engineInited) return;
+        try { YoutubeDL.getInstance().init(this); } catch (Exception ignored) {}
+        try { FFmpeg.getInstance().init(this); } catch (Exception ignored) {}
+        engineInited = true;
+    }
+
     void ytdlSetup() throws Exception {
         if (ytdlMarker()) return;
         YoutubeDL.getInstance().init(this);
@@ -1094,6 +1105,8 @@ public class MainActivity extends Activity {
                 if (!ytdlMarker()) {
                     runOnUiThread(() -> statusLine.setText("first run: setting up the extractor, about a minute…"));
                     ytdlSetup();
+                } else {
+                    engineInit();
                 }
                 runOnUiThread(() -> statusLine.setText("reading the link…"));
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
