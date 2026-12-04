@@ -12,7 +12,7 @@ rm -rf classes dexout gen base.apk unsigned.apk aligned.apk res.zip
 mkdir -p classes dexout
 "$BT/aapt2" compile --dir res -o res.zip
 "$BT/aapt2" link -o base.apk -I "$AJ" --manifest AndroidManifest.xml --java gen res.zip
-CP="$AJ:deps/kotlin-stdlib.jar:deps/annotations.jar:deps/commons-io.jar:deps/jackson-databind.jar:deps/jackson-core.jar:deps/jackson-annotations.jar:deps/ytdl-lib.jar:deps/ytdl-ffmpeg.jar:deps/ytdl-common.jar"
+CP="$AJ:deps/kotlin-stdlib.jar:deps/annotations.jar:deps/commons-io.jar:deps/commons-compress.jar:deps/jackson-databind.jar:deps/jackson-core.jar:deps/jackson-annotations.jar:deps/ytdl-lib.jar:deps/ytdl-ffmpeg.jar:deps/ytdl-common.jar"
 javac -source 1.8 -target 1.8 -classpath "$CP" -nowarn \
   -d classes $(find gen src -name '*.java')
 "$BT/d8" --release --lib "$AJ" --min-api 29 --output dexout $(find classes -name '*.class') deps/*.jar
