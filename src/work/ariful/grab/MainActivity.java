@@ -79,6 +79,9 @@ public class MainActivity extends Activity {
     NotificationManager nm;
     TextView engineStatus;
     File ytdlDir;
+    LinearLayout queueWrap;
+    Job current = null;
+    final java.util.ArrayDeque<Job> queue = new java.util.ArrayDeque<>();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -137,6 +140,12 @@ public class MainActivity extends Activity {
         Intent i = getIntent();
         if (i != null && Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) {
             urlBox.setText(i.getStringExtra(Intent.EXTRA_TEXT));
+            if (prefs.getString("sharegrab", "on").equals("on")) {
+                urlBox.post(() -> {
+                    String r = urlBox.getText().toString().trim();
+                    if (r.length() > 0) { enqueue(r, false); urlBox.setText(""); }
+                });
+            }
         }
     }
 
@@ -242,32 +251,10 @@ public class MainActivity extends Activity {
         col.addView(btnDl);
         col.addView(space(14));
 
-        // active download card
-        cardActive = card(this, 20, 14, SURF, true);
-        actTitle = label("", 15, TXT, true);
-        actTitle.setMaxLines(1); actTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        cardActive.addView(actTitle);
-        actSub = label("", 12, ACC, false);
-        cardActive.addView(actSub);
-        cardActive.addView(space(8));
-        progBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progBar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
-        progBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SURF2));
-        cardActive.addView(progBar, new LinearLayout.LayoutParams(-1, -2));
-        cardActive.addView(space(6));
-        LinearLayout statRow = new LinearLayout(this);
-        statRow.setOrientation(LinearLayout.HORIZONTAL);
-        statRow.setGravity(Gravity.CENTER_VERTICAL);
-        statusLine = label("", 12, MUT, false);
-        statusLine.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        statRow.addView(statusLine);
-        btnCancel = label("\u2715", 14, MUT, false);
-        btnCancel.setPadding(dp(10), 0, dp(2), 0);
-        btnCancel.setOnClickListener(vv -> { cancelFlag = true; toast("cancelling\u2026"); });
-        statRow.addView(btnCancel);
-        cardActive.addView(statRow);
-        cardActive.setVisibility(View.GONE);
-        col.addView(cardActive);
+        // download queue cards
+        queueWrap = new LinearLayout(this);
+        queueWrap.setOrientation(LinearLayout.VERTICAL);
+        col.addView(queueWrap);
         col.addView(space(10));
 
         LinearLayout recentList = new LinearLayout(this);
@@ -545,6 +532,19 @@ public class MainActivity extends Activity {
         inner.addView(pc);
         inner.addView(space(12));
 
+        LinearLayout xc = card(this, 20, 14, SURF, true);
+        xc.addView(label("EXTRAS", 12, MUT, true));
+        xc.addView(space(10));
+        xc.addView(toggleRow("Whole playlist", "playlist", false));
+        xc.addView(space(14));
+        xc.addView(toggleRow("Subtitles", "subs", false));
+        xc.addView(space(14));
+        xc.addView(toggleRow("Metadata + thumbnail", "meta", true));
+        xc.addView(space(14));
+        xc.addView(toggleRow("Grab on share", "sharegrab", true));
+        inner.addView(xc);
+        inner.addView(space(12));
+
         LinearLayout ec = card(this, 20, 14, SURF, true);
         ec.addView(label("ENGINE", 12, MUT, true));
         ec.addView(space(6));
@@ -591,7 +591,7 @@ public class MainActivity extends Activity {
         c.addView(testStatus);
         inner.addView(c);
         inner.addView(space(12));
-        TextView note = label("youtube, instagram and anything the community servers can't handle are extracted on your phone — no keys, no servers. public content only: private or logged-in posts aren't touched. long-press download to rip audio.", 12, MUT, false);
+        TextView note = label("youtube, instagram and anything the community servers can't handle are extracted on your phone — no keys, no servers. public content only: private or logged-in posts aren't touched. long-press download to rip audio. extras sit in settings: whole playlist, subtitles, tags + cover art, grab on share.", 12, MUT, false);
         inner.addView(note);
         inner.addView(space(16));
         String ver;
@@ -613,6 +613,37 @@ public class MainActivity extends Activity {
         for (int i2 = 0; i2 < labs.length; i2++) {
             final String val = vals[i2];
             TextView ch = chip(labs[i2], vals[i2].equals(cval));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
+            if (i2 > 0) lp.setMargins(dp(8), 0, 0, 0);
+            ch.setLayoutParams(lp);
+            ch.setOnClickListener(vv -> {
+                prefs.edit().putString(key, val).apply();
+                for (int k = 0; k < row.getChildCount(); k++) {
+                    TextView sib = (TextView) row.getChildAt(k);
+                    GradientDrawable g = (GradientDrawable) sib.getBackground();
+                    boolean sel2 = vals[k].equals(val);
+                    g.setColor(sel2 ? ACC : SURF2);
+                    sib.setTextColor(sel2 ? BG : TXT);
+                }
+            });
+            row.addView(ch);
+        }
+        r.addView(row);
+        return r;
+    }
+
+    LinearLayout toggleRow(String name, final String key, boolean def) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.addView(label(name, 15, TXT, true));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String cur = prefs.getString(key, def ? "on" : "off");
+        String[] labs = {"Off", "On"};
+        final String[] vals = {"off", "on"};
+        for (int i2 = 0; i2 < 2; i2++) {
+            final String val = vals[i2];
+            TextView ch = chip(labs[i2], val.equals(cur));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
             if (i2 > 0) lp.setMargins(dp(8), 0, 0, 0);
             ch.setLayoutParams(lp);
@@ -743,25 +774,76 @@ public class MainActivity extends Activity {
 
     // ---------- download ----------
 
+    static class Job {
+        String raw; boolean audio; boolean isDirect;
+        LinearLayout card; TextView tTitle, tSub, tStat, btnX; ProgressBar bar;
+    }
+
     void startDownload() {
-        if (busy) return;
         String raw = urlBox.getText().toString().trim();
         if (raw.length() == 0) { toast("paste a link first"); return; }
-        boolean direct = isDirect(raw);
-        String host = hostOf(raw);
-        cancelFlag = false;
-        setBusy(true);
-        String guess = direct ? fileNameGuess(raw) : "grabbing\u2026";
+        enqueue(raw, forceAudio);
+        urlBox.setText("");
+        hideKeyboard();
+    }
+
+    void enqueue(String raw, boolean audio) {
+        final Job j = new Job();
+        j.raw = raw; j.audio = audio; j.isDirect = isDirect(raw);
         String d0 = null;
         String[] dd = detect(raw);
         if (dd != null && dd[0].endsWith("detected")) d0 = dd[0].substring(0, dd[0].length() - " detected".length());
-        String sub = direct ? "direct file" : (forceAudio
-                ? ((d0 != null ? d0 : host) + " \u00b7 audio " + af.toUpperCase(Locale.US))
-                : ((d0 != null ? d0 : host) + " \u00b7 " + (vq.equals("best") ? "best" : vq + "p") + " " + container.toUpperCase(Locale.US)));
-        cardShow(guess, sub);
-        if (!direct && (host.contains("youtu") || host.contains("instagram") || forceAudio)) {
-            statusLine.setText("extracting on your phone\u2026");
-            runYtdl(raw, forceAudio);
+        String host = hostOf(raw);
+        String guess = j.isDirect ? fileNameGuess(raw) : "grabbing…";
+        String sub = j.isDirect ? "direct file" : (audio
+                ? ((d0 != null ? d0 : host) + " · audio " + af.toUpperCase(Locale.US))
+                : ((d0 != null ? d0 : host) + " · " + (vq.equals("best") ? "best" : vq + "p") + " " + container.toUpperCase(Locale.US)));
+        j.card = card(this, 20, 14, SURF, true);
+        j.tTitle = label(guess, 15, TXT, true);
+        j.tTitle.setMaxLines(1); j.tTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        j.card.addView(j.tTitle);
+        j.tSub = label(sub, 12, ACC, false);
+        j.card.addView(j.tSub);
+        j.card.addView(space(8));
+        j.bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        j.bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
+        j.bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SURF2));
+        j.card.addView(j.bar, new LinearLayout.LayoutParams(-1, -2));
+        j.card.addView(space(6));
+        LinearLayout statRow = new LinearLayout(this);
+        statRow.setOrientation(LinearLayout.HORIZONTAL);
+        statRow.setGravity(Gravity.CENTER_VERTICAL);
+        j.tStat = label("", 12, MUT, false);
+        j.tStat.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        statRow.addView(j.tStat);
+        j.btnX = label("✕", 14, MUT, false);
+        j.btnX.setPadding(dp(10), 0, dp(2), 0);
+        statRow.addView(j.btnX);
+        j.card.addView(statRow);
+        j.btnX.setOnClickListener(vv -> {
+            if (current == j) { cancelFlag = true; toast("cancelling…"); }
+            else { queue.remove(j); queueWrap.removeView(j.card); }
+        });
+        queueWrap.addView(j.card);
+        queue.addLast(j);
+        if (busy) {
+            j.tStat.setText("waiting · next in queue");
+            j.bar.setVisibility(View.GONE);
+        } else {
+            startNext();
+        }
+    }
+
+    void startNext() {
+        Job j = queue.pollFirst();
+        if (j == null) { busy = false; refreshRecent(); return; }
+        current = j; busy = true; cancelFlag = false;
+        cardActive = j.card; actTitle = j.tTitle; actSub = j.tSub;
+        progBar = j.bar; statusLine = j.tStat; btnCancel = j.btnX;
+        j.bar.setVisibility(View.VISIBLE);
+        if (!j.isDirect && (hostOf(j.raw).contains("youtu") || hostOf(j.raw).contains("instagram") || j.audio)) {
+            j.tStat.setText("extracting on your phone…");
+            runYtdl(j.raw, j.audio);
             return;
         }
         String base = prefs.getString("api", "").trim();
@@ -769,22 +851,21 @@ public class MainActivity extends Activity {
         final java.util.ArrayList<String> servers = new java.util.ArrayList<>();
         if (base.length() > 0) servers.add(base);
         for (String sv : OPEN_SERVERS) if (!servers.contains(sv)) servers.add(sv);
-        if (!direct && servers.size() == 0) {
-            statusLine.setText("extracting on your phone\u2026");
-            runYtdl(raw, false);
+        if (!j.isDirect && servers.size() == 0) {
+            j.tStat.setText("extracting on your phone…");
+            runYtdl(j.raw, false);
             return;
         }
-        statusLine.setText("asking the server\u2026");
-        final String fbase = base, fraw = raw;
+        j.tStat.setText(j.isDirect ? "downloading directly…" : "asking the server…");
+        final Job fj = j;
         new Thread(() -> {
             try {
                 String dlUrl = null, fname = null;
-                if (direct) {
-                    dlUrl = fraw.contains("://") ? fraw : "https://" + fraw;
+                if (fj.isDirect) {
+                    dlUrl = fj.raw.contains("://") ? fj.raw : "https://" + fj.raw;
                     String path = new URL(dlUrl).getPath();
                     fname = path.substring(path.lastIndexOf('/') + 1);
                     if (fname.length() == 0) fname = "download-" + System.currentTimeMillis();
-                    runOnUiThread(() -> statusLine.setText("downloading directly\u2026"));
                 } else {
                     Exception lastErr = null;
                     boolean got = false;
@@ -792,8 +873,8 @@ public class MainActivity extends Activity {
                         if (got) break;
                         try {
                             JSONObject body = new JSONObject();
-                            body.put("url", fraw);
-                            if (forceAudio) { body.put("downloadMode", "audio"); body.put("audioFormat", af); body.put("audioBitrate", abr); }
+                            body.put("url", fj.raw);
+                            if (fj.audio) { body.put("downloadMode", "audio"); body.put("audioFormat", af); body.put("audioBitrate", abr); }
                             else { body.put("downloadMode", "auto"); body.put("videoQuality", vq.equals("best") ? "4320" : vq); }
                             body.put("filenameStyle", "pretty");
                             HttpURLConnection c = (HttpURLConnection) new URL(srv + "/").openConnection();
@@ -835,16 +916,16 @@ public class MainActivity extends Activity {
                     if (!got) throw (lastErr != null ? lastErr : new Exception("no server available"));
                 }
                 fname = fname.replaceAll("[\\/:*?\"<>|]", "_");
-                if (!fname.contains(".")) fname += (forceAudio ? ".mp3" : ".mp4");
+                if (!fname.contains(".")) fname += (fj.audio ? ".mp3" : ".mp4");
                 final String ff = fname;
                 runOnUiThread(() -> { if (actTitle != null) actTitle.setText(ff); });
-                streamToFile(dlUrl, fname, direct);
+                streamToFile(dlUrl, ff, fj.isDirect);
             } catch (Exception e) {
-                if (direct) {
+                if (fj.isDirect) {
                     fail(e.getMessage() == null ? "failed" : e.getMessage());
                 } else {
-                    runOnUiThread(() -> statusLine.setText("servers busy \u2014 extracting on your phone\u2026"));
-                    runYtdl(fraw, false);
+                    runOnUiThread(() -> statusLine.setText("servers busy — extracting on your phone…"));
+                    runYtdl(fj.raw, false);
                 }
             }
         }, "grab-dl").start();
@@ -855,44 +936,59 @@ public class MainActivity extends Activity {
         try {
             String p = new URL(s2).getPath();
             String f = p.substring(p.lastIndexOf('/') + 1);
-            if (f.length() == 0) return "downloading\u2026";
+            if (f.length() == 0) return "downloading…";
             return java.net.URLDecoder.decode(f, "UTF-8");
-        } catch (Exception e) { return "downloading\u2026"; }
-    }
-
-    void setBusy(boolean b) {
-        busy = b;
-        btnDl.setEnabled(!b);
-        btnDl.setAlpha(b ? 0.6f : 1f);
+        } catch (Exception e) { return "downloading…"; }
     }
 
     void fail(String msg) {
         runOnUiThread(() -> {
-            statusLine.setText(msg);
-            statusLine.setTextColor(RED_TXT());
-            progBar.setIndeterminate(false);
-            setBusy(false);
+            if (statusLine != null) { statusLine.setText(msg); statusLine.setTextColor(RED_TXT()); }
+            if (current != null) {
+                final Job fj = current;
+                fj.card.setOnClickListener(null);
+                fj.btnX.setOnClickListener(vv -> queueWrap.removeView(fj.card));
+                current = null;
+            }
+            startNext();
         });
     }
 
     void markCancelled() {
         cancelFlag = false;
-        runOnUiThread(() -> { cardHide(); setBusy(false); refreshRecent(); toast("cancelled"); });
-    }
-
-    void cardShow(String t, String sub) {
         runOnUiThread(() -> {
-            cardActive.setVisibility(View.VISIBLE);
-            actTitle.setText(t);
-            actSub.setText(sub);
-            statusLine.setTextColor(MUT);
-            statusLine.setText("starting\u2026");
-            progBar.setIndeterminate(true);
-            progBar.setProgress(0);
+            if (current != null) { queueWrap.removeView(current.card); current = null; }
+            toast("cancelled");
+            refreshRecent();
+            startNext();
         });
     }
 
-    void cardHide() { if (cardActive != null) cardActive.setVisibility(View.GONE); }
+    void finishOk(java.util.ArrayList<String> names, java.util.ArrayList<Uri> uris) {
+        runOnUiThread(() -> {
+            if (current != null && names.size() > 0) {
+                final Job fj = current;
+                progBar.setIndeterminate(false);
+                progBar.setProgress(100);
+                String head = names.get(0);
+                actTitle.setText(names.size() > 1 ? head + "  +" + (names.size() - 1) + " more" : head);
+                actSub.setText("Done · " + names.size() + (names.size() > 1 ? " files" : " file") + " · saved to Downloads/Grab · tap to open");
+                statusLine.setText("");
+                final Uri fu = uris.get(0);
+                final String fn0 = head;
+                fj.card.setOnClickListener(vv -> openUri(fu, fn0));
+                fj.btnX.setOnClickListener(vv -> queueWrap.removeView(fj.card));
+                current = null;
+            }
+            refreshLibrary(); refreshRecent();
+            startNext();
+        });
+    }
+
+    void openUri(Uri u, String name) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, mimeFor(name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
+        catch (Exception ignored) {}
+    }
 
     void streamToFile(String urlS, String fname, boolean direct) throws Exception {
         String mime = mimeFor(fname);
@@ -906,7 +1002,7 @@ public class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) new URL(urlS).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Grab/0.1");
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Grab/1.0");
         int code = c.getResponseCode();
         if (code >= 400) throw new Exception("download failed (" + code + ")");
         long total = c.getContentLength();
@@ -946,12 +1042,10 @@ public class MainActivity extends Activity {
         getContentResolver().update(uri, cv, null, null);
         convertImageIfNeeded(uri, fname);
         notifyDone(fname, uri);
-        runOnUiThread(() -> {
-            statusLine.setTextColor(ACC);
-            statusLine.setText("saved " + fname + " · in Downloads/Grab");
-            setBusy(false);
-            refreshLibrary(); refreshRecent();
-        });
+        java.util.ArrayList<String> fn = new java.util.ArrayList<>();
+        java.util.ArrayList<Uri> fu = new java.util.ArrayList<>();
+        fn.add(fname); fu.add(uri);
+        finishOk(fn, fu);
     }
 
     // ---------- on-device engine (yt-dlp: no servers, no keys) ----------
@@ -987,19 +1081,31 @@ public class MainActivity extends Activity {
         }, "grab-eng").start();
     }
 
+
     void runYtdl(final String raw, final boolean audio) {
         final String url = raw.contains("://") ? raw : "https://" + raw;
+        final boolean wholeList = prefs.getString("playlist", "off").equals("on");
+        final boolean wantSubs = prefs.getString("subs", "off").equals("on");
+        final boolean wantMeta = prefs.getString("meta", "on").equals("on");
         new Thread(() -> {
+            java.util.ArrayList<String> names = new java.util.ArrayList<>();
+            java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
             try {
                 if (!ytdlMarker()) {
-                    runOnUiThread(() -> statusLine.setText("first run: setting up the extractor, about a minute\u2026"));
+                    runOnUiThread(() -> statusLine.setText("first run: setting up the extractor, about a minute…"));
                     ytdlSetup();
                 }
-                runOnUiThread(() -> statusLine.setText("reading the link\u2026"));
+                runOnUiThread(() -> statusLine.setText("reading the link…"));
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
-                req.addOption("--no-playlist");
+                if (!wholeList) req.addOption("--no-playlist");
                 req.addOption("--newline");
                 req.addOption("--no-mtime");
+                if (wantMeta) { req.addOption("--embed-metadata"); req.addOption("--embed-thumbnail"); }
+                if (wantSubs && !audio) {
+                    req.addOption("--write-subs");
+                    req.addOption("--sub-langs", "en.*");
+                    req.addOption("--embed-subs");
+                }
                 req.addOption("-o", new File(ytdlDir, "%(title).100B.%(ext)s").getAbsolutePath());
                 if (audio) {
                     req.addOption("-f", "bestaudio/best");
@@ -1034,13 +1140,18 @@ public class MainActivity extends Activity {
                     markCancelled();
                     return;
                 }
-                File best = null;
                 File[] files = ytdlDir.listFiles();
-                if (files != null) for (File f : files) if (f.isFile() && !f.getName().endsWith(".part") && (best == null || f.lastModified() > best.lastModified())) best = f;
-                if (best == null) throw new Exception("nothing was extracted");
-                String fname = best.getName().replaceAll("[\\/:*?\"<>|]", "_");
-                publishYtdl(best, fname);
-                if (files != null) for (File f : files) f.delete();
+                if (files != null) {
+                    for (File f : files) {
+                        if (!f.isFile() || f.getName().endsWith(".part")) continue;
+                        String fname = f.getName().replaceAll("[\\/:*?\"<>|]", "_");
+                        Uri u = publishYtdl(f, fname);
+                        names.add(fname); uris.add(u);
+                    }
+                    for (File f : files) f.delete();
+                }
+                if (names.size() == 0) throw new Exception("nothing was extracted");
+                finishOk(names, uris);
             } catch (Exception e) {
                 String m = e.getMessage() == null ? "couldn't extract on device" : e.getMessage();
                 if (m.length() > 200) m = m.substring(0, 200);
@@ -1049,7 +1160,7 @@ public class MainActivity extends Activity {
         }, "grab-ytdl").start();
     }
 
-    void publishYtdl(File f, String fname) throws Exception {
+    Uri publishYtdl(File f, String fname) throws Exception {
         ContentValues cv = new ContentValues();
         cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fname);
         cv.put(MediaStore.MediaColumns.MIME_TYPE, mimeFor(fname));
@@ -1065,14 +1176,7 @@ public class MainActivity extends Activity {
         cv.clear(); cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
         getContentResolver().update(uri, cv, null, null);
         notifyDone(fname, uri);
-        runOnUiThread(() -> {
-            progBar.setIndeterminate(false);
-            progBar.setProgress(100);
-            statusLine.setTextColor(ACC);
-            statusLine.setText("saved " + fname + " · in Downloads/Grab");
-            setBusy(false);
-            refreshLibrary(); refreshRecent();
-        });
+        return uri;
     }
 
     void notifyProgress(String name, int pct, long total, boolean indet) {
@@ -1124,7 +1228,7 @@ public class MainActivity extends Activity {
                 c.close();
             }
         } catch (Exception ignored) {}
-        if (shown == 0 && (cardActive == null || cardActive.getVisibility() != View.VISIBLE)) {
+        if (shown == 0 && (queueWrap == null || queueWrap.getChildCount() == 0)) {
             TextView hint = label("downloads land in Downloads/Grab", 13, MUT, false);
             hint.setGravity(Gravity.CENTER_HORIZONTAL);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
