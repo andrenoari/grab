@@ -1,0 +1,75 @@
+name: grab-ci
+
+on:
+  push:
+    branches: [oneui-redesign]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-screenshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: oneui-redesign
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch deps
+        run: ./fetch_deps.sh
+
+      - name: Align dep jar names expected by build.sh
+        run: |
+          cd deps
+          mv -f ytdl-library.jar ytdl-lib.jar
+          mv -f kotlin-stdlib-1.9.24.jar kotlin-stdlib.jar
+          mv -f annotations-24.0.1.jar annotations.jar
+          mv -f commons-io-2.5.jar commons-io.jar
+          mv -f commons-compress-1.12.jar commons-compress.jar
+          mv -f jackson-databind-2.11.1.jar jackson-databind.jar
+          mv -f jackson-core-2.11.1.jar jackson-core.jar
+          mv -f jackson-annotations-2.11.1.jar jackson-annotations.jar
+
+      - name: Generate throwaway signing key
+        run: |
+          keytool -genkeypair -keystore grab.keystore -alias grabkey -keyalg RSA -keysize 2048 -validity 10000 -storepass grabbuild123 -keypass grabbuild123 -dname "CN=Grab Debug, OU=Dev, O=Grab, L=NA, S=NA, C=IN"
+          printf 'storepass=grabbuild123\n' > signing.properties
+
+      - name: Build APK
+        run: ANDROID_SDK="$ANDROID_HOME" LC_ALL=C.UTF-8 ./build.sh 1.4-ci 99
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app on emulator and screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          script: bash ci/shots.sh Grab-1.4-ci.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grab-1.4-ci-apk
+          path: Grab-1.4-ci.apk
+
+      - name: Commit screenshot to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p screenshots
+          cp shots/*.png screenshots/
+          git add screenshots
+          git commit -m "Design screenshots from CI emulator [skip ci]" || echo "nothing to commit"
+          git push origin HEAD:oneui-redesign
