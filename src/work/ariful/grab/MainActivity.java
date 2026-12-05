@@ -38,6 +38,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.youtubedl_android.YoutubeDLResponse;
 import kotlin.Unit;
@@ -1143,9 +1144,31 @@ public class MainActivity extends Activity {
         catch (Exception e) { return ""; }
     }
 
+    /** the full apk carries the engine inside; the lite build fetches it as Grab Engine */
+    boolean engineBundled() {
+        try { return new File(getApplicationInfo().nativeLibraryDir, "libpython.zip.so").exists(); }
+        catch (Exception e) { return false; }
+    }
+
+    void ytdlSetup() throws Exception {
+        YoutubeDL.getInstance().init(this);
+        FFmpeg.getInstance().init(this);
+        YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel._STABLE);
+        new File(getFilesDir(), "ytdl_ready").createNewFile();
+    }
+
     /** init must run once per app start: the engine's own flag resets when the process dies */
     void engineInit() {
         if (engineInited) return;
+        if (engineBundled()) {
+            try {
+                YoutubeDL.getInstance().init(this);
+                FFmpeg.getInstance().init(this);
+                engineInited = true;
+                engineState = "ready";
+            } catch (Exception e) { engineState = "missing"; showEngineCard(); }
+            return;
+        }
         if (!engineInstalled()) { engineState = "missing"; showEngineCard(); return; }
         try { engineSetup(); engineState = "ready"; hideEngineCard(); }
         catch (Exception e) { engineState = "missing"; showEngineCard(); }
@@ -1331,7 +1354,7 @@ public class MainActivity extends Activity {
         if (engineState.equals("ready")) {
             String yt = "";
             try { yt = " · yt-dlp " + YoutubeDL.getInstance().version(this); } catch (Exception e) {}
-            engineStatus.setText("installed · engine " + engineVersionName() + yt);
+            engineStatus.setText(engineBundled() ? ("built in" + yt) : ("installed · engine " + engineVersionName() + yt));
             engineStatus.setTextColor(MUT);
         } else if (engineState.equals("missing")) {
             engineStatus.setText("not installed · grab it from the home screen (~51 mb, one-time)");
@@ -1339,7 +1362,24 @@ public class MainActivity extends Activity {
         } else engineStatus.setText("checking…");
     }
 
-    void updateEngine() { engineStartDownload(); }
+    void updateEngine() {
+        if (engineBundled()) {
+            if (engineStatus == null) return;
+            engineStatus.setText("updating…"); engineStatus.setTextColor(MUT);
+            new Thread(() -> {
+                String out;
+                try {
+                    ytdlSetup();
+                    String v = YoutubeDL.getInstance().version(this);
+                    out = "engine updated" + (v.length() > 0 ? " · yt-dlp " + v : "");
+                } catch (Exception ex) { out = "update failed: " + (ex.getMessage() == null ? "unknown" : ex.getMessage()); }
+                final String f = out;
+                runOnUiThread(() -> { engineStatus.setText(f); engineStatus.setTextColor(f.startsWith("engine updated") ? ACC : RED_TXT()); });
+            }, "grab-eng").start();
+            return;
+        }
+        engineStartDownload();
+    }
 
 
     void runYtdl(final String raw, final boolean audio) {
