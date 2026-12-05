@@ -63,6 +63,24 @@ jobs:
             sleep 25
             adb shell screencap -p /sdcard/oneui-home.png
             adb pull /sdcard/oneui-home.png oneui-home.png
+            adb shell input tap 160 600
+            sleep 3
+            adb shell screencap -p /sdcard/oneui-library.png
+            adb pull /sdcard/oneui-library.png oneui-library.png
+            adb shell input tap 261 600
+            sleep 3
+            adb shell screencap -p /sdcard/oneui-settings.png
+            adb pull /sdcard/oneui-settings.png oneui-settings.png
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb pull /sdcard/ui.xml ui.xml
+            python3 -c "import re;x=open('ui.xml').read();m=[re.search(r'bounds=.\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\].',n) for n in re.findall(r'<node[^>]*Switch[^>]*>',x)];b=[tuple(map(int,k.groups())) for k in m if k];print(b);open('sw.txt','w').write(' '.join(str((a+c)//2)+' '+str((d+e)//2) for a,e,c,d in b[:1]))" || true
+            [ -s sw.txt ] && adb shell input tap $(cat sw.txt) ; sleep 3
+            adb shell screencap -p /sdcard/oneui-dark.png
+            adb pull /sdcard/oneui-dark.png oneui-dark.png
+            adb shell input tap 57 600
+            sleep 3
+            adb shell screencap -p /sdcard/oneui-dark-home.png
+            adb pull /sdcard/oneui-dark-home.png oneui-dark-home.png
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -75,7 +93,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p screenshots
-          cp oneui-home.png screenshots/oneui-home.png
-          git add screenshots/oneui-home.png
+          cp oneui-*.png screenshots/
+          git add screenshots
           git commit -m "One UI home screenshot from CI emulator [skip ci]" || echo "nothing to commit"
           git push origin HEAD:oneui-redesign
