@@ -57,7 +57,7 @@ jobs:
           target: default
           arch: x86_64
           script: |
-            adb install Grab-1.2.1-oneui.apk
+            cp Grab-1.2.1-oneui.apk t.apk && zip -qd t.apk lib/\* ; $ANDROID_HOME/build-tools/34.0.0/zipalign -f 4 t.apk a.apk && $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks grab.keystore --ks-key-alias grabkey --ks-pass pass:grabbuild123 a.apk && adb install a.apk
             adb shell pm grant work.ariful.grab android.permission.POST_NOTIFICATIONS || true
             adb shell monkey -p work.ariful.grab -c android.intent.category.LAUNCHER 1
             sleep 25
