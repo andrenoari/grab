@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'release tag to build and attach to'
+        required: true
 
 permissions:
   contents: write
@@ -41,10 +46,12 @@ jobs:
 
       - name: Build APK
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
           ANDROID_SDK="$ANDROID_HOME" LC_ALL=C.UTF-8 ./build.sh "$VER" $((100 + GITHUB_RUN_NUMBER))
 
       - name: Attach APK to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" "Grab-${GITHUB_REF_NAME#v}.apk" --clobber
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: gh release upload "$TAG" "Grab-${TAG#v}.apk" --clobber
