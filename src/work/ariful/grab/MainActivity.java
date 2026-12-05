@@ -40,7 +40,6 @@ import org.json.JSONObject;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.youtubedl_android.YoutubeDLResponse;
-import com.yausername.ffmpeg.FFmpeg;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function3;
 
@@ -56,13 +55,13 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
 
-    static final int BG   = 0xFF0B0E13;
-    static final int SURF = 0xFF141921;
-    static final int SURF2= 0xFF1E2530;
-    static final int LINE = 0xFF262E3A;
-    static final int ACC  = 0xFF34D399;
-    static final int TXT  = 0xFFE8ECF1;
-    static final int MUT  = 0xFF8A93A0;
+    static final int BG   = 0xFFFDFBF2;   // seal cream
+    static final int SURF = 0xFFFFFFFF;   // card white
+    static final int SURF2= 0xFFF1EFE6;   // chip / track fill
+    static final int LINE = 0xFFE4E0D6;   // outlines
+    static final int ACC  = 0xFF4C6A00;   // olive
+    static final int TXT  = 0xFF1C1B1A;
+    static final int MUT  = 0xFF5F5E5A;
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -174,7 +173,7 @@ public class MainActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(t); tv.setTextSize(14); tv.setGravity(Gravity.CENTER);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(filled ? BG : TXT);
+        tv.setTextColor(filled ? 0xFFFFFFFF : TXT);
         GradientDrawable g = new GradientDrawable();
         g.setColor(filled ? ACC : SURF2); g.setCornerRadius(dp(18));
         tv.setBackground(g);
@@ -186,26 +185,41 @@ public class MainActivity extends Activity {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setBackgroundColor(BG);
-        v.setPadding(dp(20), dp(20), dp(20), dp(8));
+        v.setPadding(dp(20), dp(12), dp(20), dp(12));
+
+        // top row: settings left, library right
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        IconView gear = new IconView(this, IconView.T.GEAR, MUT, BG, 24);
+        gear.setOnClickListener(vv -> showTab(2));
+        top.addView(gear, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        IconView lib = new IconView(this, IconView.T.FOLDER, MUT, BG, 24);
+        lib.setOnClickListener(vv -> showTab(1));
+        top.addView(lib, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        v.addView(top);
+
+        TextView h = label("Grab", 34, TXT, true);
+        v.addView(h, new LinearLayout.LayoutParams(-1, -2));
+        TextView subT = label("paste a link from anywhere", 14, MUT, false);
+        v.addView(subT, new LinearLayout.LayoutParams(-1, -2));
+        v.addView(space(16));
+
         ScrollView sc = new ScrollView(this);
         sc.setVerticalScrollBarEnabled(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        sc.setFillViewport(true);
-        sc.addView(col, new ScrollView.LayoutParams(-1, -1));
+        sc.addView(col, new ScrollView.LayoutParams(-1, -2));
+        queueWrap = new LinearLayout(this);
+        queueWrap.setOrientation(LinearLayout.VERTICAL);
+        col.addView(queueWrap);
+        LinearLayout recentList = new LinearLayout(this);
+        recentList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(recentList);
         v.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView h = label("Grab", 34, TXT, true);
-        h.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.addView(h, new LinearLayout.LayoutParams(-1, -2));
-        TextView subT = label("paste a link from anywhere", 14, MUT, false);
-        subT.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.addView(subT, new LinearLayout.LayoutParams(-1, -2));
-        col.addView(space(16));
-        LinearLayout spacerTop = new LinearLayout(this);
-        col.addView(spacerTop, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        // url card
+        // pinned to the bottom: url card + download button
         LinearLayout uc = card(this, 20, 6, SURF, true);
         uc.setOrientation(LinearLayout.HORIZONTAL);
         uc.setGravity(Gravity.CENTER_VERTICAL);
@@ -240,30 +254,15 @@ public class MainActivity extends Activity {
             }
         });
         uc.addView(paste);
-        col.addView(uc);
-        col.addView(space(12));
+        v.addView(uc);
+        v.addView(space(12));
 
-        // download button
         btnDl = chip("Download", true);
         btnDl.setTextSize(16);
         btnDl.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
         btnDl.setOnClickListener(vv -> { forceAudio = false; startDownload(); });
         btnDl.setOnLongClickListener(vv -> { forceAudio = true; toast("ripping the audio from this link"); startDownload(); return true; });
-        col.addView(btnDl);
-        col.addView(space(14));
-
-        // download queue cards
-        queueWrap = new LinearLayout(this);
-        queueWrap.setOrientation(LinearLayout.VERTICAL);
-        col.addView(queueWrap);
-        col.addView(space(10));
-
-        LinearLayout recentList = new LinearLayout(this);
-        recentList.setOrientation(LinearLayout.VERTICAL);
-        col.addView(recentList);
-        col.addView(space(8));
-        LinearLayout spacerBottom = new LinearLayout(this);
-        col.addView(spacerBottom, new LinearLayout.LayoutParams(-1, 0, 1f));
+        v.addView(btnDl);
 
         v.setTag(R.id.tag_list, recentList);
         return v;
@@ -444,11 +443,17 @@ public class MainActivity extends Activity {
         LinearLayout r = card(this, 20, 12, SURF, true);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout thumb = card(this, 12, 0, SURF2, false);
-        thumb.setGravity(Gravity.CENTER);
+        FrameLayout thumb = new FrameLayout(this);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setColor(SURF2); tg.setCornerRadius(dp(12));
+        thumb.setBackground(tg);
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        thumb.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         IconView ic = new IconView(this, iconFor(name), MUT, SURF2, 22);
-        thumb.addView(ic, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        thumb.addView(ic, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         r.addView(thumb, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        loadThumb(String.valueOf(id) + ":" + name, id, name, iv, ic);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -502,6 +507,46 @@ public class MainActivity extends Activity {
         return android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
     }
 
+    // ---------- thumbnails ----------
+
+    static final android.util.LruCache<String, android.graphics.Bitmap> THUMBS = new android.util.LruCache<String, android.graphics.Bitmap>(48);
+
+    void loadThumb(final String key, final long id, final String name, final android.widget.ImageView iv, final IconView fallback) {
+        android.graphics.Bitmap hit = THUMBS.get(key);
+        if (hit != null) { iv.setImageBitmap(hit); fallback.setVisibility(View.GONE); return; }
+        final Uri uri = ContentUrisHelper(id);
+        new Thread(() -> {
+            android.graphics.Bitmap b = null;
+            try {
+                String m = mimeFor(name);
+                if (m.startsWith("video/")) {
+                    android.media.MediaMetadataRetriever mm = new android.media.MediaMetadataRetriever();
+                    mm.setDataSource(this, uri);
+                    b = mm.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    mm.release();
+                } else if (m.startsWith("audio/")) {
+                    android.media.MediaMetadataRetriever mm = new android.media.MediaMetadataRetriever();
+                    mm.setDataSource(this, uri);
+                    byte[] art = mm.getEmbeddedPicture();
+                    mm.release();
+                    if (art != null) b = android.graphics.BitmapFactory.decodeByteArray(art, 0, art.length);
+                } else if (m.startsWith("image/")) {
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeStream(getContentResolver().openInputStream(uri), null, o);
+                    o.inSampleSize = Math.max(1, Math.max(o.outWidth, o.outHeight) / 256);
+                    o.inJustDecodeBounds = false;
+                    b = android.graphics.BitmapFactory.decodeStream(getContentResolver().openInputStream(uri), null, o);
+                }
+            } catch (Exception e) { b = null; }
+            if (b != null) THUMBS.put(key, b);
+            final android.graphics.Bitmap fb = b;
+            runOnUiThread(() -> {
+                if (fb != null) { iv.setImageBitmap(fb); fallback.setVisibility(View.GONE); }
+            });
+        }, "grab-thumb").start();
+    }
+
     // ---------- settings ----------
 
     LinearLayout buildSettings() {
@@ -549,10 +594,7 @@ public class MainActivity extends Activity {
         LinearLayout ec = card(this, 20, 14, SURF, true);
         ec.addView(label("ENGINE", 12, MUT, true));
         ec.addView(space(6));
-        String verTxt;
-        try { verTxt = ytdlMarker() ? "ready · yt-dlp " + YoutubeDL.getInstance().version(this) : "sets itself up on your first youtube or instagram download"; }
-        catch (Exception e2) { verTxt = "ready"; }
-        engineStatus = label(verTxt, 13, MUT, false);
+        engineStatus = label("checking…", 13, MUT, false);
         ec.addView(engineStatus);
         ec.addView(space(10));
         TextView upd = chip("Update engine", false);
@@ -624,7 +666,7 @@ public class MainActivity extends Activity {
                     GradientDrawable g = (GradientDrawable) sib.getBackground();
                     boolean sel2 = vals[k].equals(val);
                     g.setColor(sel2 ? ACC : SURF2);
-                    sib.setTextColor(sel2 ? BG : TXT);
+                    sib.setTextColor(sel2 ? 0xFFFFFFFF : TXT);
                 }
             });
             row.addView(ch);
@@ -655,7 +697,7 @@ public class MainActivity extends Activity {
                     GradientDrawable g = (GradientDrawable) sib.getBackground();
                     boolean sel2 = vals[k].equals(val);
                     g.setColor(sel2 ? ACC : SURF2);
-                    sib.setTextColor(sel2 ? BG : TXT);
+                    sib.setTextColor(sel2 ? 0xFFFFFFFF : TXT);
                 }
             });
             row.addView(ch);
@@ -716,7 +758,7 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    int RED_TXT() { return 0xFFEF5350; }
+    int RED_TXT() { return 0xFFB3261E; }
 
     // ---------- dock + tabs ----------
 
@@ -764,6 +806,7 @@ public class MainActivity extends Activity {
         }
         if (i == 1) refreshLibrary();
         if (i == 0) refreshRecent();
+        if (i == 2) refreshEngineStatus();
         hideKeyboard();
     }
 
@@ -778,6 +821,7 @@ public class MainActivity extends Activity {
     static class Job {
         String raw; boolean audio; boolean isDirect;
         LinearLayout card; TextView tTitle, tSub, tStat, btnX; ProgressBar bar;
+        android.widget.ImageView jThumb; IconView jThumbIcon;
     }
 
     void startDownload() {
@@ -800,11 +844,31 @@ public class MainActivity extends Activity {
                 ? ((d0 != null ? d0 : host) + " · audio " + af.toUpperCase(Locale.US))
                 : ((d0 != null ? d0 : host) + " · " + (vq.equals("best") ? "best" : vq + "p") + " " + container.toUpperCase(Locale.US)));
         j.card = card(this, 20, 14, SURF, true);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout thf = new FrameLayout(this);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setColor(SURF2); tg.setCornerRadius(dp(12));
+        thf.setBackground(tg);
+        j.jThumb = new android.widget.ImageView(this);
+        j.jThumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        thf.addView(j.jThumb, new FrameLayout.LayoutParams(-1, -1));
+        j.jThumbIcon = new IconView(this, j.isDirect ? iconFor(guess) : IconView.T.PLAY, MUT, SURF2, 20);
+        thf.addView(j.jThumbIcon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        head.addView(thf, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout tcol = new LinearLayout(this);
+        tcol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tcl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tcl.setMargins(dp(12), 0, 0, 0);
+        tcol.setLayoutParams(tcl);
         j.tTitle = label(guess, 15, TXT, true);
         j.tTitle.setMaxLines(1); j.tTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        j.card.addView(j.tTitle);
+        tcol.addView(j.tTitle);
         j.tSub = label(sub, 12, ACC, false);
-        j.card.addView(j.tSub);
+        tcol.addView(j.tSub);
+        head.addView(tcol);
+        j.card.addView(head);
         j.card.addView(space(8));
         j.bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         j.bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
@@ -977,6 +1041,9 @@ public class MainActivity extends Activity {
                 statusLine.setText("");
                 final Uri fu = uris.get(0);
                 final String fn0 = head;
+                if (fj.jThumb != null) {
+                    try { loadThumb(fu.getLastPathSegment() + ":" + head, Long.parseLong(fu.getLastPathSegment()), head, fj.jThumb, fj.jThumbIcon); } catch (Exception ignored) {}
+                }
                 fj.card.setOnClickListener(vv -> openUri(fu, fn0));
                 fj.btnX.setOnClickListener(vv -> queueWrap.removeView(fj.card));
                 current = null;
@@ -1059,38 +1126,220 @@ public class MainActivity extends Activity {
     boolean ytdlMarker() { return new File(getFilesDir(), "ytdl_ready").exists(); }
 
     boolean engineInited = false;
+    static final String ENGINE_PKG = "work.ariful.grab.engine";
+    static final String ENGINE_URL = "https://github.com/andrenoari/grab/releases/download/v1.2/grab-engine-1.0.apk";
+    String engineState = "checking"; // checking | missing | ready
+    LinearLayout engineCard = null;
+    TextView engineCardSub = null, engineCardBtn = null;
+    ProgressBar engineCardBar = null;
+
+    boolean engineInstalled() {
+        try { getPackageManager().getApplicationInfo(ENGINE_PKG, 0); return true; }
+        catch (Exception e) { return false; }
+    }
+
+    String engineVersionName() {
+        try { return getPackageManager().getPackageInfo(ENGINE_PKG, 0).versionName; }
+        catch (Exception e) { return ""; }
+    }
 
     /** init must run once per app start: the engine's own flag resets when the process dies */
     void engineInit() {
         if (engineInited) return;
-        try { YoutubeDL.getInstance().init(this); } catch (Exception ignored) {}
-        try { FFmpeg.getInstance().init(this); } catch (Exception ignored) {}
+        if (!engineInstalled()) { engineState = "missing"; showEngineCard(); return; }
+        try { engineSetup(); engineState = "ready"; hideEngineCard(); }
+        catch (Exception e) { engineState = "missing"; showEngineCard(); }
+    }
+
+    /** point the youtubedl-android library at the engine pack installed by Grab Engine */
+    void engineSetup() throws Exception {
+        android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(ENGINE_PKG, 0);
+        File binDir = new File(ai.nativeLibraryDir);
+        File libpython = new File(binDir, "libpython.so");
+        File libffmpeg = new File(binDir, "libffmpeg.so");
+        File libqjs = new File(binDir, "libqjs.so");
+        File pyPkg = new File(binDir, "libpython.zip.so");
+        File ffPkg = new File(binDir, "libffmpeg.zip.so");
+        File ytdlpBin = new File(binDir, "libytdlp.so");
+        if (!libpython.exists() || !libffmpeg.exists() || !libqjs.exists() || !pyPkg.exists() || !ffPkg.exists() || !ytdlpBin.exists())
+            throw new Exception("engine pack incomplete — reinstall the engine");
+        File base = new File(getNoBackupFilesDir(), "youtubedl-android");
+        base.mkdirs();
+        File packagesDir = new File(base, "packages");
+        File pythonDir = new File(packagesDir, "python");
+        File ffmpegDir = new File(packagesDir, "ffmpeg");
+        File ytdlpDir = new File(base, "yt-dlp");
+        ytdlpDir.mkdirs();
+        // unzip the python and ffmpeg payloads once; the lib size is the version marker, like the library does
+        String pySize = String.valueOf(pyPkg.length());
+        if (!pythonDir.exists() || !pySize.equals(prefs.getString("pyPkgSize", ""))) {
+            deleteTree(pythonDir); unzipTo(pyPkg, pythonDir);
+            prefs.edit().putString("pyPkgSize", pySize).apply();
+        }
+        String ffSize = String.valueOf(ffPkg.length());
+        if (!ffmpegDir.exists() || !ffSize.equals(prefs.getString("ffPkgSize", ""))) {
+            deleteTree(ffmpegDir); unzipTo(ffPkg, ffmpegDir);
+            prefs.edit().putString("ffPkgSize", ffSize).apply();
+        }
+        // the yt-dlp zipapp ships as libytdlp.so; stage it where the library looks for it
+        String ytSize = String.valueOf(ytdlpBin.length());
+        File ytTarget = new File(ytdlpDir, "yt-dlp");
+        if (!ytTarget.exists() || !ytSize.equals(prefs.getString("ytBinSize", ""))) {
+            java.io.FileInputStream in = new java.io.FileInputStream(ytdlpBin);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(ytTarget);
+            byte[] buf = new byte[65536]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush(); out.close(); in.close();
+            ytTarget.setExecutable(true, false);
+            prefs.edit().putString("ytBinSize", ytSize).apply();
+        }
+        // inject the paths into the library (its own init() expects them inside this apk)
+        String ld = pythonDir.getAbsolutePath() + "/usr/lib:" + ffmpegDir.getAbsolutePath() + "/usr/lib";
+        setStat(YoutubeDL.class, "initialized", true);
+        setStat(YoutubeDL.class, "pythonPath", libpython);
+        setStat(YoutubeDL.class, "ffmpegPath", libffmpeg);
+        setStat(YoutubeDL.class, "quickJsPath", libqjs);
+        setStat(YoutubeDL.class, "ytdlpPath", ytTarget);
+        setStat(YoutubeDL.class, "binDir", binDir);
+        setStat(YoutubeDL.class, "ENV_LD_LIBRARY_PATH", ld);
+        setStat(YoutubeDL.class, "ENV_SSL_CERT_FILE", pythonDir.getAbsolutePath() + "/usr/etc/tls/cert.pem");
+        setStat(YoutubeDL.class, "ENV_PYTHONHOME", pythonDir.getAbsolutePath() + "/usr");
+        setStat(YoutubeDL.class, "TMPDIR", getCacheDir().getAbsolutePath());
+        new File(getFilesDir(), "ytdl_ready").createNewFile();
         engineInited = true;
     }
 
-    void ytdlSetup() throws Exception {
-        if (ytdlMarker()) return;
-        YoutubeDL.getInstance().init(this);
-        FFmpeg.getInstance().init(this);
-        YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel._STABLE);
-        new File(getFilesDir(), "ytdl_ready").createNewFile();
+    void setStat(Class<?> c, String name, Object v) throws Exception {
+        java.lang.reflect.Field f = c.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(null, v);
     }
 
-    void updateEngine() {
-        if (engineStatus == null) return;
-        engineStatus.setText("updating…"); engineStatus.setTextColor(MUT);
-        new Thread(() -> {
-            String out;
-            try {
-                ytdlSetup();
-                YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel._STABLE);
-                String v = YoutubeDL.getInstance().version(this);
-                out = "engine updated" + (v.length() > 0 ? " · yt-dlp " + v : "");
-            } catch (Exception ex) { out = "update failed: " + (ex.getMessage() == null ? "unknown" : ex.getMessage()); }
-            final String f = out;
-            runOnUiThread(() -> { engineStatus.setText(f); engineStatus.setTextColor(f.startsWith("engine updated") ? ACC : RED_TXT()); });
-        }, "grab-eng").start();
+    void deleteTree(File d) {
+        File[] ls = d.listFiles();
+        if (ls != null) for (File f : ls) { if (f.isDirectory()) deleteTree(f); else f.delete(); }
+        d.delete();
     }
+
+    void unzipTo(File zip, File outDir) throws Exception {
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.FileInputStream(zip));
+        byte[] buf = new byte[65536];
+        java.util.zip.ZipEntry e;
+        while ((e = z.getNextEntry()) != null) {
+            File f = new File(outDir, e.getName());
+            if (e.isDirectory()) { f.mkdirs(); continue; }
+            File parent = f.getParentFile();
+            if (parent != null) parent.mkdirs();
+            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+            int n; while ((n = z.read(buf)) > 0) o.write(buf, 0, n);
+            o.flush(); o.close(); z.closeEntry();
+        }
+        z.close();
+    }
+
+    void showEngineCard() {
+        runOnUiThread(() -> {
+            if (queueWrap == null) return;
+            if (engineCard != null && engineCard.getParent() == queueWrap) return;
+            if (engineCard == null) buildEngineCard();
+            if (engineCard.getParent() != null) ((android.view.ViewGroup) engineCard.getParent()).removeView(engineCard);
+            queueWrap.addView(engineCard, 0);
+            engineCardSub.setText("the extractor ships separately now · ~51 mb · one-time setup");
+            engineCardBtn.setVisibility(View.VISIBLE);
+            engineCardBtn.setText("Get engine");
+            engineCardBar.setVisibility(View.GONE);
+        });
+    }
+
+    void hideEngineCard() {
+        runOnUiThread(() -> {
+            if (engineCard != null && engineCard.getParent() != null) ((android.view.ViewGroup) engineCard.getParent()).removeView(engineCard);
+            refreshEngineStatus();
+        });
+    }
+
+    void buildEngineCard() {
+        engineCard = card(this, 20, 14, SURF, true);
+        engineCard.addView(label("Download engine", 15, TXT, true));
+        engineCardSub = label("", 12, MUT, false);
+        engineCard.addView(engineCardSub);
+        engineCard.addView(space(8));
+        engineCardBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        engineCardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
+        engineCardBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SURF2));
+        engineCardBar.setVisibility(View.GONE);
+        engineCard.addView(engineCardBar, new LinearLayout.LayoutParams(-1, -2));
+        engineCard.addView(space(6));
+        engineCardBtn = chip("Get engine", true);
+        engineCardBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(44)));
+        engineCardBtn.setOnClickListener(vv -> engineStartDownload());
+        engineCard.addView(engineCardBtn);
+    }
+
+    void engineStartDownload() {
+        if (engineCardBtn != null) engineCardBtn.setVisibility(View.GONE);
+        if (engineCardBar != null) engineCardBar.setVisibility(View.VISIBLE);
+        if (engineCardSub != null) engineCardSub.setText("downloading…");
+        if (engineStatus != null) engineStatus.setText("downloading… · tap allow when android asks");
+        new Thread(() -> {
+            try {
+                File apk = new File(getCacheDir(), "grab-engine.apk");
+                HttpURLConnection c = (HttpURLConnection) new URL(ENGINE_URL).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                c.setInstanceFollowRedirects(true);
+                int code = c.getResponseCode();
+                if (code >= 400) throw new Exception("download failed (" + code + ")");
+                long total = c.getContentLength();
+                InputStream is = c.getInputStream();
+                java.io.FileOutputStream out = new java.io.FileOutputStream(apk);
+                byte[] buf = new byte[65536]; long done = 0; long lastUi = 0; int n;
+                while ((n = is.read(buf)) > 0) {
+                    out.write(buf, 0, n); done += n;
+                    long now = System.currentTimeMillis();
+                    if (now - lastUi > 400) {
+                        lastUi = now;
+                        final int pct = total > 0 ? (int) (100 * done / total) : 0;
+                        final long fd = done, ft = total;
+                        runOnUiThread(() -> {
+                            if (engineCardBar != null) { engineCardBar.setIndeterminate(false); engineCardBar.setProgress(pct); }
+                            if (engineCardSub != null) engineCardSub.setText("downloading… " + humanSize(fd) + (ft > 0 ? " of " + humanSize(ft) : ""));
+                            if (engineStatus != null) engineStatus.setText("downloading… " + humanSize(fd) + (ft > 0 ? " of " + humanSize(ft) : ""));
+                        });
+                    }
+                }
+                out.flush(); out.close(); is.close();
+                runOnUiThread(() -> { if (engineCardSub != null) engineCardSub.setText("installing… tap allow when android asks"); });
+                Uri uri = Uri.parse("content://work.ariful.grab.files/grab-engine.apk");
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                final String m = e.getMessage() == null ? "download failed" : e.getMessage();
+                runOnUiThread(() -> {
+                    if (engineCardSub != null) engineCardSub.setText(m);
+                    if (engineCardBtn != null) { engineCardBtn.setVisibility(View.VISIBLE); engineCardBtn.setText("Try again"); }
+                    if (engineCardBar != null) engineCardBar.setVisibility(View.GONE);
+                    if (engineStatus != null) engineStatus.setText(m);
+                });
+            }
+        }, "grab-eng-dl").start();
+    }
+
+    void refreshEngineStatus() {
+        if (engineStatus == null) return;
+        if (engineState.equals("ready")) {
+            String yt = "";
+            try { yt = " · yt-dlp " + YoutubeDL.getInstance().version(this); } catch (Exception e) {}
+            engineStatus.setText("installed · engine " + engineVersionName() + yt);
+            engineStatus.setTextColor(MUT);
+        } else if (engineState.equals("missing")) {
+            engineStatus.setText("not installed · grab it from the home screen (~51 mb, one-time)");
+            engineStatus.setTextColor(RED_TXT());
+        } else engineStatus.setText("checking…");
+    }
+
+    void updateEngine() { engineStartDownload(); }
 
 
     void runYtdl(final String raw, final boolean audio) {
@@ -1102,12 +1351,8 @@ public class MainActivity extends Activity {
             java.util.ArrayList<String> names = new java.util.ArrayList<>();
             java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
             try {
-                if (!ytdlMarker()) {
-                    runOnUiThread(() -> statusLine.setText("first run: setting up the extractor, about a minute…"));
-                    ytdlSetup();
-                } else {
-                    engineInit();
-                }
+                if (!engineInited) engineInit();
+                if (!engineInited) throw new Exception("engine not installed — get it from the home screen");
                 runOnUiThread(() -> statusLine.setText("reading the link…"));
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
                 if (!wholeList) req.addOption("--no-playlist");
@@ -1254,5 +1499,20 @@ public class MainActivity extends Activity {
         super.onResume();
         if (libView.getVisibility() == View.VISIBLE) refreshLibrary();
         refreshRecent();
+        if (!engineInited && engineInstalled()) new Thread(() -> engineInit(), "grab-init").start();
+    }
+
+    // serves the downloaded engine apk to the system installer
+    public static class ApkProvider extends android.content.ContentProvider {
+        public boolean onCreate() { return true; }
+        public String getType(Uri uri) { return "application/vnd.android.package-archive"; }
+        public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+            File f = new File(getContext().getCacheDir(), uri.getLastPathSegment());
+            return android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        public android.database.Cursor query(Uri uri, String[] p, String s2, String[] a, String o) { return null; }
+        public Uri insert(Uri uri, ContentValues cv) { return null; }
+        public int delete(Uri uri, String s2, String[] a) { return 0; }
+        public int update(Uri uri, ContentValues cv, String s2, String[] a) { return 0; }
     }
 }

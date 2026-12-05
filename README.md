@@ -1,9 +1,11 @@
 # Grab
 
-All-in-one media downloader for Android. Paste or share any link: direct file links download straight from the source, community cobalt servers handle the rest, and YouTube / Instagram (plus anything the servers can't handle) are extracted on the phone itself with a bundled yt-dlp engine. No keys, no accounts, no servers of your own needed.
+All-in-one media downloader for Android. Paste or share any link: direct file links download straight from the source, community cobalt servers handle the rest, and YouTube / Instagram (plus anything the servers can't handle) are extracted on the phone itself with the yt-dlp engine, which the app downloads from inside the app on first launch. No keys, no accounts, no servers of your own needed.
 
 ## Features
 
+- Tiny app (~4 mb): the ~51 mb engine downloads from inside the app on first launch, one-time setup, survives app updates
+- File thumbnails in the download queue and library
 - One link field, one download button: the app figures out the type and grabs with your saved preferences
 - Download queue: line up several links, they run one after another, each with its own progress card
 - Whole-playlist grabs, embedded subtitles, and metadata + cover art tagging (settings > extras)
@@ -16,7 +18,9 @@ All-in-one media downloader for Android. Paste or share any link: direct file li
 
 ```
 ./fetch_deps.sh        # once
-./build.sh 0.5 5       # version, versionCode
+./build.sh 1.2 12      # version, versionCode
+GRAB_NO_LIBS=1 ./build.sh 1.2 12   # lite app, no engine inside
+./build_engine.sh      # the Grab Engine companion apk (libs + ytdlp only)
 ```
 
 Needs: Android SDK (build-tools 34.0.0, platform android-34), JDK 17. Keystore and signing.properties are not in this repo.
