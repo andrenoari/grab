@@ -22,6 +22,8 @@ shot m3e-home
 tap Library last
 shot m3e-library
 tap Settings last
+adb shell input swipe 160 150 160 600; sleep 1
+adb shell input swipe 160 150 160 600; sleep 1
 tap class:android.widget.Switch
 shot m3e-dark-settings
 tap Home last
