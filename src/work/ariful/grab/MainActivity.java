@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -56,13 +58,12 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
 
-    static final int BG   = 0xFFFDFBF2;   // seal cream
-    static final int SURF = 0xFFFFFFFF;   // card white
-    static final int SURF2= 0xFFF1EFE6;   // chip / track fill
-    static final int LINE = 0xFFE4E0D6;   // outlines
-    static final int ACC  = 0xFF4C6A00;   // olive
-    static final int TXT  = 0xFF1C1B1A;
-    static final int MUT  = 0xFF5F5E5A;
+    // One UI palette, applied per theme at startup
+    int ACC, ACC_ON, ACC_CONT, NAV_PILL, NAV_ICON;
+    int BG, SURF, SURF2, SURF3, TXT, MUT;
+    boolean dark = false, m3 = false;
+    static int sTab = 0;
+    float R(float r) { return m3 && r < 40 ? Math.min(r + 6, 32) : r; }
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
     EditText urlBox, searchBox, serverBox;
     LinearLayout cardActive, detectWrap;
     View detectDot;
-    TextView detectText, statusLine, storageLine, testStatus, btnDl, actTitle, actSub, btnCancel;
+    TextView detectText, statusLine, storageLine, testStatus, actTitle, actSub, btnCancel;
     ProgressBar progBar;
     LinearLayout libList;
     boolean forceAudio = false, busy = false, cancelFlag = false;
@@ -82,6 +83,50 @@ public class MainActivity extends Activity {
     LinearLayout queueWrap;
     Job current = null;
     final java.util.ArrayDeque<Job> queue = new java.util.ArrayDeque<>();
+
+    void applyTheme() {
+        dark = prefs.getString("theme", "light").equals("dark");
+        m3 = prefs.getString("design", "oneui").equals("m3e");
+        if (m3) {
+            // Material 3 Expressive: tonal purple, big shapes, container surfaces
+            if (dark) {
+                BG = 0xFF141218; SURF = 0xFF211F26; SURF2 = 0xFF2B2930; SURF3 = 0xFF4A4458;
+                TXT = 0xFFE6E0E9; MUT = 0xFFCAC4D0;
+                ACC = 0xFFD0BCFF; ACC_ON = 0xFF381E72; ACC_CONT = 0xFF4F378B;
+                NAV_PILL = 0xFF4A4458; NAV_ICON = 0xFFE8DEF8;
+            } else {
+                BG = 0xFFFEF7FF; SURF = 0xFFF3EDF7; SURF2 = 0xFFE7E0EC; SURF3 = 0xFFE8DEF8;
+                TXT = 0xFF1D1B20; MUT = 0xFF49454F;
+                ACC = 0xFF6750A4; ACC_ON = 0xFFFFFFFF; ACC_CONT = 0xFFEADDFF;
+                NAV_PILL = 0xFFE8DEF8; NAV_ICON = 0xFF1D192B;
+            }
+        } else if (dark) {
+            BG = 0xFF000000; SURF = 0xFF1B1B1D; SURF2 = 0xFF2A2A2C; SURF3 = 0xFF3A3A3E;
+            TXT = 0xFFF4F4F4; MUT = 0xFF9B9BA1;
+            ACC = 0xFF3E91FF; ACC_ON = 0xFFFFFFFF; ACC_CONT = 0x333E91FF;
+            NAV_PILL = 0x333E91FF; NAV_ICON = ACC;
+        } else {
+            BG = 0xFFF6F6F6; SURF = 0xFFFFFFFF; SURF2 = 0xFFEEEEEE; SURF3 = 0xFFFFFFFF;
+            TXT = 0xFF161616; MUT = 0xFF7B7B7B;
+            ACC = 0xFF3E91FF; ACC_ON = 0xFFFFFFFF; ACC_CONT = 0x1A3E91FF;
+            NAV_PILL = 0x263E91FF; NAV_ICON = ACC;
+        }
+        try {
+            getWindow().setStatusBarColor(BG);
+            getWindow().setNavigationBarColor(m3 ? SURF : BG);
+            View d = getWindow().getDecorView();
+            int f = d.getSystemUiVisibility();
+            if (dark) f &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (dark) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            d.setSystemUiVisibility(f);
+        } catch (Exception ignored) {}
+    }
+
+    int RED_TXT() { return dark ? 0xFFFF8A80 : 0xFFB3261E; }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -102,7 +147,7 @@ public class MainActivity extends Activity {
                 if (sb.length() > 0) {
                     TextView ctv = new TextView(this);
                     ctv.setText(sb.length() > 3500 ? sb.substring(0, 3500) : sb.toString());
-                    ctv.setTextSize(10); ctv.setTextColor(TXT); ctv.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    ctv.setTextSize(10); ctv.setTextColor(0xFF161616); ctv.setPadding(dp(14), dp(14), dp(14), dp(14));
                     android.widget.ScrollView csv = new android.widget.ScrollView(this);
                     csv.addView(ctv);
                     new AlertDialog.Builder(this).setTitle("last crash").setView(csv)
@@ -111,6 +156,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
         prefs = getSharedPreferences("grab", MODE_PRIVATE);
+        applyTheme();
         vq = prefs.getString("vq", "best"); af = prefs.getString("af", "mp3");
         container = prefs.getString("container", "mp4"); imgfmt = prefs.getString("imgfmt", "orig");
         nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -135,9 +181,12 @@ public class MainActivity extends Activity {
         body.addView(setView, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout dock = buildDock();
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        View hairline = new View(this);
+        hairline.setBackgroundColor(m3 ? SURF : SURF2);
+        root.addView(hairline, new LinearLayout.LayoutParams(-1, dp(1)));
         root.addView(dock);
         setContentView(root);
-        showTab(0);
+        showTab(sTab);
         Intent i = getIntent();
         if (i != null && Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) {
             urlBox.setText(i.getStringExtra(Intent.EXTRA_TEXT));
@@ -152,84 +201,223 @@ public class MainActivity extends Activity {
 
     // ---------- shared widgets ----------
 
-    LinearLayout card(Context c, int radius, int pad, int bg, boolean stroke) {
+    LinearLayout card(Context c, int radius, int pad, int bg) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(bg); g.setCornerRadius(dp(radius));
-        if (stroke) { g.setStroke(dp(1), LINE); }
+        g.setColor(bg); g.setCornerRadius(dp(R(radius)));
         l.setBackground(g);
         l.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
         return l;
     }
 
+    GradientDrawable round(int bg, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(bg); g.setCornerRadius(dp(R(radius)));
+        return g;
+    }
+
     TextView label(String t, float sp, int color, boolean bold) {
         TextView tv = new TextView(this);
         tv.setText(t); tv.setTextSize(sp); tv.setTextColor(color);
-        tv.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        tv.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
         return tv;
+    }
+
+    TextView sectionTitle(String t) {
+        if (m3) return label(t, 14, ACC, true);
+        TextView tv = label(t.toUpperCase(Locale.US), 12, MUT, true);
+        tv.setLetterSpacing(0.06f);
+        return tv;
+    }
+
+    /** big One UI screen header: huge title, small subtitle */
+    LinearLayout screenHeader(String title, String sub) {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.addView(space(m3 ? 36 : 40));
+        TextView ht = label(title, m3 ? 40 : 34, TXT, true);
+        if (m3) ht.setLetterSpacing(-0.02f);
+        h.addView(ht);
+        if (sub != null) {
+            h.addView(space(m3 ? 4 : 2));
+            h.addView(label(sub, m3 ? 16 : 15, MUT, false));
+        }
+        h.addView(space(m3 ? 22 : 18));
+        return h;
     }
 
     TextView chip(String t, boolean filled) {
         TextView tv = new TextView(this);
         tv.setText(t); tv.setTextSize(14); tv.setGravity(Gravity.CENTER);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(filled ? 0xFFFFFFFF : TXT);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(filled ? ACC : SURF2); g.setCornerRadius(dp(18));
-        tv.setBackground(g);
-        tv.setPadding(dp(10), 0, dp(10), 0);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(filled ? ACC_ON : TXT);
+        tv.setBackground(round(filled ? ACC : SURF2, 40));
+        tv.setPadding(dp(12), 0, dp(12), 0);
         return tv;
     }
+
+    /** One UI primary button: filled pill, centered icon + label */
+    LinearLayout primaryBtn(String text, IconView.T icon) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.HORIZONTAL);
+        b.setGravity(Gravity.CENTER);
+        final GradientDrawable pbg = new GradientDrawable();
+        pbg.setColor(ACC); pbg.setCornerRadius(dp(m3 ? 20 : 28));
+        b.setBackground(pbg);
+        if (m3) {
+            // expressive shape morph: rounded square at rest, full pill while pressed
+            b.setOnTouchListener((vw, ev) -> {
+                int a = ev.getAction();
+                if (a == android.view.MotionEvent.ACTION_DOWN) pbg.setCornerRadius(dp(40));
+                else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) pbg.setCornerRadius(dp(20));
+                return false;
+            });
+        }
+        if (icon != null) {
+            IconView iv = new IconView(this, icon, ACC_ON, ACC, 20);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(20), dp(20));
+            ip.setMargins(0, 0, dp(8), 0);
+            b.addView(iv, ip);
+        }
+        TextView tv = label(text, m3 ? 18 : 16, ACC_ON, true);
+        b.addView(tv);
+        return b;
+    }
+
+    /** One UI segmented control: rounded track, white active segment */
+    void segStyle(TextView seg, boolean sel) {
+        if (m3) {
+            seg.setTextColor(sel ? ACC_ON : TXT);
+            seg.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
+            seg.setBackground(round(sel ? ACC : SURF2, sel ? 20 : 8));
+        } else {
+            seg.setTextColor(sel ? TXT : MUT);
+            seg.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
+            seg.setBackground(sel ? round(SURF3, 18) : null);
+        }
+    }
+
+    /** segmented control. One UI: rounded track with a raised active segment.
+     *  Material 3 Expressive: connected button group, active button filled and fully round. */
+    LinearLayout segmented(final String[] labs, final String[] vals, final String key) {
+        final LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.HORIZONTAL);
+        if (!m3) {
+            wrap.setBackground(round(SURF2, 21));
+            wrap.setPadding(dp(3), dp(3), dp(3), dp(3));
+        }
+        String cur = prefs.getString(key, vals[0]);
+        boolean have = false;
+        for (String val : vals) if (val.equals(cur)) have = true;
+        final String cval = have ? cur : vals[0];
+        for (int i = 0; i < labs.length; i++) {
+            final String val = vals[i];
+            TextView seg = new TextView(this);
+            seg.setText(labs[i]); seg.setTextSize(m3 ? 14 : 13); seg.setGravity(Gravity.CENTER);
+            segStyle(seg, val.equals(cval));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(m3 ? 44 : 34), 1f);
+            if (m3) sp.setMargins(dp(i == 0 ? 0 : 2), 0, dp(i == labs.length - 1 ? 0 : 2), 0);
+            seg.setLayoutParams(sp);
+            seg.setOnClickListener(vv -> {
+                prefs.edit().putString(key, val).apply();
+                if (key.equals("design")) { recreate(); return; }
+                for (int k = 0; k < wrap.getChildCount(); k++) {
+                    segStyle((TextView) wrap.getChildAt(k), vals[k].equals(val));
+                }
+            });
+            wrap.addView(seg);
+        }
+        return wrap;
+    }
+
+    /** One UI settings row: title (+ summary) left, switch right */
+    LinearLayout switchRow(String name, String summary, final String key, boolean def) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f);
+        cp.setMargins(0, 0, dp(12), 0);
+        col.setLayoutParams(cp);
+        col.addView(label(name, 16, TXT, false));
+        if (summary != null) {
+            col.addView(space(2));
+            col.addView(label(summary, 13, MUT, false));
+        }
+        r.addView(col);
+        final Switch sw = new Switch(this);
+        sw.setShowText(false);
+        sw.setChecked(prefs.getString(key, def ? "on" : "off").equals("on"));
+        int[][] st = new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}};
+        sw.setTrackTintList(new ColorStateList(st, new int[]{ACC, m3 ? SURF3 : SURF2}));
+        sw.setThumbTintList(new ColorStateList(st, m3 ? new int[]{ACC_ON, MUT} : new int[]{0xFFFFFFFF, dark ? 0xFFC9C9CE : 0xFFFFFFFF}));
+        sw.setOnCheckedChangeListener((b2, on) -> prefs.edit().putString(key, on ? "on" : "off").apply());
+        r.addView(sw);
+        r.setOnClickListener(vv -> sw.toggle());
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.setMargins(0, dp(6), 0, dp(6));
+        r.setLayoutParams(rp);
+        return r;
+    }
+
+    View space(int h) { View s = new View(this); s.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(h))); return s; }
+
+    void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
+
+    // ---------- home ----------
 
     LinearLayout buildHome() {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setBackgroundColor(BG);
-        v.setPadding(dp(20), dp(12), dp(20), dp(12));
-
-        // top row: settings left, library right
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        IconView gear = new IconView(this, IconView.T.GEAR, MUT, BG, 24);
-        gear.setOnClickListener(vv -> showTab(2));
-        top.addView(gear, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        IconView lib = new IconView(this, IconView.T.FOLDER, MUT, BG, 24);
-        lib.setOnClickListener(vv -> showTab(1));
-        top.addView(lib, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        v.addView(top);
-
-        TextView h = label("Grab", 34, TXT, true);
-        v.addView(h, new LinearLayout.LayoutParams(-1, -2));
-        TextView subT = label("paste a link from anywhere", 14, MUT, false);
-        v.addView(subT, new LinearLayout.LayoutParams(-1, -2));
-        v.addView(space(16));
+        v.setPadding(dp(20), 0, dp(20), dp(16));
+        v.addView(screenHeader("Grab", "Paste a link. Get the file."));
 
         ScrollView sc = new ScrollView(this);
         sc.setVerticalScrollBarEnabled(false);
+        sc.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         sc.addView(col, new ScrollView.LayoutParams(-1, -2));
         queueWrap = new LinearLayout(this);
         queueWrap.setOrientation(LinearLayout.VERTICAL);
         col.addView(queueWrap);
+
+        // recent section header
+        LinearLayout rh = new LinearLayout(this);
+        rh.setOrientation(LinearLayout.HORIZONTAL);
+        rh.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rhp = new LinearLayout.LayoutParams(-1, -2);
+        rhp.setMargins(dp(2), dp(14), dp(2), dp(8));
+        rh.setLayoutParams(rhp);
+        TextView rht = label("Recent", 14, TXT, true);
+        rh.addView(rht, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView seeAll = label("Library", 13, ACC, true);
+        seeAll.setPadding(dp(8), dp(4), dp(8), dp(4));
+        seeAll.setOnClickListener(vv -> showTab(1));
+        rh.addView(seeAll);
+        col.addView(rh);
+
         LinearLayout recentList = new LinearLayout(this);
         recentList.setOrientation(LinearLayout.VERTICAL);
         col.addView(recentList);
         v.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        v.addView(space(12));
 
-        // pinned to the bottom: url card + download button
-        LinearLayout uc = card(this, 20, 6, SURF, true);
+        // pinned to the bottom: url field, detect pill, download button
+        LinearLayout uc = card(this, 28, 6, SURF);
         uc.setOrientation(LinearLayout.HORIZONTAL);
         uc.setGravity(Gravity.CENTER_VERTICAL);
         IconView iv = new IconView(this, IconView.T.PASTE, MUT, SURF, 22);
-        uc.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(22), dp(22));
+        ip.setMargins(dp(8), 0, 0, 0);
+        uc.addView(iv, ip);
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, -2, 1f);
         ep.setMargins(dp(10), 0, dp(6), 0);
         urlBox = new EditText(this);
-        urlBox.setHint("paste or type a link");
+        urlBox.setHint("Paste or type a link");
         urlBox.setHintTextColor(MUT);
         urlBox.setTextColor(TXT);
         urlBox.setTextSize(15);
@@ -238,14 +426,13 @@ public class MainActivity extends Activity {
         urlBox.setLayoutParams(ep);
         urlBox.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence c, int a, int b2, int d) {}
-            public void onTextChanged(CharSequence c, int a, int b2, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b2, int d) { updateDetect(); }
             public void afterTextChanged(Editable e) {}
         });
         uc.addView(urlBox);
         TextView paste = chip("Paste", false);
         paste.setTextColor(ACC);
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, dp(32));
-        paste.setLayoutParams(pl);
+        uc.addView(paste, new LinearLayout.LayoutParams(-2, dp(32)));
         paste.setOnClickListener(vv -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemAt(0) != null) {
@@ -254,24 +441,37 @@ public class MainActivity extends Activity {
                 else toast("clipboard is empty");
             }
         });
-        uc.addView(paste);
         v.addView(uc);
-        v.addView(space(12));
 
-        btnDl = chip("Download", true);
-        btnDl.setTextSize(16);
-        btnDl.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(56)));
-        btnDl.setOnClickListener(vv -> { forceAudio = false; startDownload(); });
-        btnDl.setOnLongClickListener(vv -> { forceAudio = true; toast("ripping the audio from this link"); startDownload(); return true; });
-        v.addView(btnDl);
+        // platform detection pill, hidden until a link is typed
+        detectWrap = new LinearLayout(this);
+        detectWrap.setOrientation(LinearLayout.HORIZONTAL);
+        detectWrap.setGravity(Gravity.CENTER_VERTICAL);
+        detectWrap.setBackground(round(SURF, 18));
+        detectWrap.setPadding(dp(12), dp(7), dp(12), dp(7));
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-2, -2);
+        dp2.setMargins(dp(4), dp(10), 0, 0);
+        detectWrap.setLayoutParams(dp2);
+        detectWrap.setVisibility(View.GONE);
+        detectDot = new View(this);
+        detectDot.setBackground(round(ACC, 99));
+        detectWrap.addView(detectDot, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        detectText = label("", 13, TXT, false);
+        LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(-2, -2);
+        dtp.setMargins(dp(8), 0, 0, 0);
+        detectWrap.addView(detectText, dtp);
+        v.addView(detectWrap);
+        v.addView(space(10));
+
+        LinearLayout dl = primaryBtn("Download", IconView.T.DOWNLOAD);
+        dl.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(m3 ? 64 : 56)));
+        dl.setOnClickListener(vv -> { forceAudio = false; startDownload(); });
+        dl.setOnLongClickListener(vv -> { forceAudio = true; toast("ripping the audio from this link"); startDownload(); return true; });
+        v.addView(dl);
 
         v.setTag(R.id.tag_list, recentList);
         return v;
     }
-
-    View space(int h) { View s = new View(this); s.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(h))); return s; }
-
-    void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
 
     // ---------- platform detection ----------
 
@@ -317,6 +517,7 @@ public class MainActivity extends Activity {
     }
 
     void updateDetect() {
+        if (detectWrap == null) return;
         String[] d = detect(urlBox.getText().toString());
         if (d == null) { detectWrap.setVisibility(View.GONE); return; }
         detectWrap.setVisibility(View.VISIBLE);
@@ -331,16 +532,17 @@ public class MainActivity extends Activity {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setBackgroundColor(BG);
-        v.setPadding(dp(20), dp(20), dp(20), dp(8));
-        v.addView(label("Library", 34, TXT, true));
-        v.addView(space(14));
-        LinearLayout sc = card(this, 24, 10, SURF, true);
+        v.setPadding(dp(20), 0, dp(20), dp(8));
+        v.addView(screenHeader("Library", null));
+        LinearLayout sc = card(this, 28, 10, SURF);
         sc.setOrientation(LinearLayout.HORIZONTAL);
         sc.setGravity(Gravity.CENTER_VERTICAL);
         IconView sv = new IconView(this, IconView.T.SEARCH, MUT, SURF, 20);
-        sc.addView(sv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        svp.setMargins(dp(6), 0, 0, 0);
+        sc.addView(sv, svp);
         searchBox = new EditText(this);
-        searchBox.setHint("search downloads");
+        searchBox.setHint("Search downloads");
         searchBox.setHintTextColor(MUT); searchBox.setTextColor(TXT); searchBox.setTextSize(14);
         searchBox.setBackground(null); searchBox.setSingleLine(true);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -353,10 +555,13 @@ public class MainActivity extends Activity {
         });
         sc.addView(searchBox);
         v.addView(sc);
-        v.addView(space(12));
+        v.addView(space(10));
         storageLine = label("", 13, MUT, false);
+        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
+        stp.setMargins(dp(4), 0, 0, 0);
+        storageLine.setLayoutParams(stp);
         v.addView(storageLine);
-        v.addView(space(12));
+        v.addView(space(10));
         ScrollView scr = new ScrollView(this);
         scr.setVerticalScrollBarEnabled(false);
         libList = new LinearLayout(this);
@@ -403,7 +608,7 @@ public class MainActivity extends Activity {
         if (libList == null) return;
         libList.removeAllViews();
         String q = searchBox == null ? "" : searchBox.getText().toString().toLowerCase(Locale.US);
-        long total = 0; int count = 0;
+        long total = 0; int count = 0; int shown = 0;
         try {
             String[] proj = {MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME,
                     MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED};
@@ -421,6 +626,7 @@ public class MainActivity extends Activity {
                     total += size; count++;
                     if (q.length() > 0 && !name.toLowerCase(Locale.US).contains(q)) continue;
                     libList.addView(libRow(id, name, size, added));
+                    shown++;
                 }
                 c.close();
             }
@@ -432,28 +638,37 @@ public class MainActivity extends Activity {
         } catch (Exception e) { free = ""; }
         storageLine.setText(count + (count == 1 ? " download" : " downloads") + " · " + humanSize(total)
                 + (free.length() > 0 ? " · " + free : ""));
-        if (count == 0) {
-            TextView empty = label("nothing here yet — grab something", 14, MUT, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(40), 0, dp(40));
+        if (shown == 0) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(0, dp(48), 0, dp(48));
+            IconView eic = new IconView(this, IconView.T.FOLDER, SURF2, BG, 56);
+            empty.addView(eic, new LinearLayout.LayoutParams(dp(56), dp(56)));
+            empty.addView(space(14));
+            TextView et = label(q.length() > 0 ? "Nothing matches that search" : "Nothing here yet", 15, TXT, true);
+            et.setGravity(Gravity.CENTER);
+            empty.addView(et);
+            empty.addView(space(4));
+            TextView es = label(q.length() > 0 ? "try another name" : "grab something and it lands here", 13, MUT, false);
+            es.setGravity(Gravity.CENTER);
+            empty.addView(es);
             libList.addView(empty);
         }
     }
 
     LinearLayout libRow(final long id, final String name, final long size, final long added) {
-        LinearLayout r = card(this, 20, 12, SURF, true);
+        LinearLayout r = card(this, 24, 12, SURF);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout thumb = new FrameLayout(this);
-        GradientDrawable tg = new GradientDrawable();
-        tg.setColor(SURF2); tg.setCornerRadius(dp(12));
-        thumb.setBackground(tg);
+        thumb.setBackground(round(SURF2, 18));
         android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         thumb.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         IconView ic = new IconView(this, iconFor(name), MUT, SURF2, 22);
         thumb.addView(ic, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-        r.addView(thumb, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        r.addView(thumb, new LinearLayout.LayoutParams(dp(54), dp(54)));
         loadThumb(String.valueOf(id) + ":" + name, id, name, iv, ic);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -465,6 +680,7 @@ public class MainActivity extends Activity {
         String ext = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toUpperCase(Locale.US) : "";
         String date = SimpleDateFormat.getDateInstance(SimpleDateFormat.SHORT, Locale.US).format(new Date(added * 1000L));
         col.addView(t1);
+        col.addView(space(2));
         col.addView(label(ext + " · " + humanSize(size) + " · " + date, 12, MUT, false));
         r.addView(col);
         IconView more = new IconView(this, IconView.T.SHARE, MUT, SURF, 18);
@@ -554,11 +770,8 @@ public class MainActivity extends Activity {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setBackgroundColor(BG);
-        v.setPadding(dp(20), dp(20), dp(20), dp(8));
-        TextView sh = label("Settings", 34, TXT, true);
-        sh.setGravity(Gravity.CENTER_HORIZONTAL);
-        v.addView(sh, new LinearLayout.LayoutParams(-1, -2));
-        v.addView(space(16));
+        v.setPadding(dp(20), 0, dp(20), dp(8));
+        v.addView(screenHeader("Settings", null));
         ScrollView scv = new ScrollView(this);
         scv.setVerticalScrollBarEnabled(false);
         LinearLayout inner = new LinearLayout(this);
@@ -566,55 +779,93 @@ public class MainActivity extends Activity {
         scv.addView(inner, new ScrollView.LayoutParams(-1, -2));
         v.addView(scv, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        LinearLayout pc = card(this, 20, 16, SURF, true);
-        pc.addView(label("PREFERRED", 12, MUT, true));
+        LinearLayout ac = card(this, 26, 18, SURF);
+        ac.addView(sectionTitle("Appearance"));
+        ac.addView(space(8));
+        ac.addView(prefRow("Design", new String[]{"One UI", "Material"}, new String[]{"oneui", "m3e"}, "design"));
+        ac.addView(space(12));
+        LinearLayout dm = switchRow("Dark mode", m3 ? "Material dark palette" : "One UI dark palette", "themetmp_dark", false);
+        // rewire the generic row onto the theme pref: checked = dark, flip recreates with the new theme
+        final Switch dsw = (Switch) dm.getChildAt(1);
+        dsw.setOnCheckedChangeListener(null);
+        dsw.setChecked(dark);
+        dsw.setOnCheckedChangeListener((b2, on) -> {
+            prefs.edit().putString("theme", on ? "dark" : "light").apply();
+            recreate();
+        });
+        ac.addView(dm);
+        inner.addView(ac);
+        inner.addView(space(14));
+
+        LinearLayout pc = card(this, 26, 18, SURF);
+        pc.addView(sectionTitle("Preferred"));
         pc.addView(space(12));
         pc.addView(prefRow("Video quality", new String[]{"Best", "1080p", "720p", "480p"}, new String[]{"best", "1080", "720", "480"}, "vq"));
-        pc.addView(space(14));
+        pc.addView(space(16));
         pc.addView(prefRow("Video format", new String[]{"MP4", "MKV", "WebM"}, new String[]{"mp4", "mkv", "webm"}, "container"));
-        pc.addView(space(14));
+        pc.addView(space(16));
         pc.addView(prefRow("Audio", new String[]{"MP3", "M4A", "Opus"}, new String[]{"mp3", "m4a", "opus"}, "af"));
-        pc.addView(space(14));
+        pc.addView(space(16));
         pc.addView(prefRow("Images", new String[]{"JPG", "PNG", "Original"}, new String[]{"jpg", "png", "orig"}, "imgfmt"));
         inner.addView(pc);
-        inner.addView(space(12));
+        inner.addView(space(14));
 
-        LinearLayout xc = card(this, 20, 14, SURF, true);
-        xc.addView(label("EXTRAS", 12, MUT, true));
-        xc.addView(space(10));
-        xc.addView(toggleRow("Whole playlist", "playlist", false));
-        xc.addView(space(14));
-        xc.addView(toggleRow("Subtitles", "subs", false));
-        xc.addView(space(14));
-        xc.addView(toggleRow("Metadata + thumbnail", "meta", true));
-        xc.addView(space(14));
-        xc.addView(toggleRow("Grab on share", "sharegrab", true));
+        LinearLayout xc = card(this, 26, 18, SURF);
+        xc.addView(sectionTitle("Extras"));
+        xc.addView(space(6));
+        xc.addView(switchRow("Whole playlist", "grab every item, not just the linked one", "playlist", false));
+        xc.addView(switchRow("Subtitles", "embed english subtitles when available", "subs", false));
+        xc.addView(switchRow("Metadata + thumbnail", "embed tags and cover art", "meta", true));
+        xc.addView(switchRow("Grab on share", "start as soon as a link is shared to Grab", "sharegrab", true));
         inner.addView(xc);
-        inner.addView(space(12));
+        inner.addView(space(14));
 
-        LinearLayout ec = card(this, 20, 14, SURF, true);
-        ec.addView(label("ENGINE", 12, MUT, true));
-        ec.addView(space(6));
-        engineStatus = label("checking…", 13, MUT, false);
-        ec.addView(engineStatus);
+        LinearLayout ec = card(this, 26, 18, SURF);
+        ec.addView(sectionTitle("Engine"));
         ec.addView(space(10));
+        LinearLayout erow = new LinearLayout(this);
+        erow.setOrientation(LinearLayout.HORIZONTAL);
+        erow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout eic = new FrameLayout(this);
+        eic.setBackground(round(ACC_CONT, 14));
+        IconView eiv = new IconView(this, IconView.T.DOWNLOAD, m3 ? NAV_ICON : ACC, SURF, 20);
+        eic.addView(eiv, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        erow.addView(eic, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout ecol = new LinearLayout(this);
+        ecol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ecp = new LinearLayout.LayoutParams(0, -2, 1f);
+        ecp.setMargins(dp(12), 0, 0, 0);
+        ecol.setLayoutParams(ecp);
+        ecol.addView(label("Download engine", 16, TXT, false));
+        ecol.addView(space(2));
+        engineStatus = label("checking…", 13, MUT, false);
+        ecol.addView(engineStatus);
+        erow.addView(ecol);
+        ec.addView(erow);
+        ec.addView(space(12));
         TextView upd = chip("Update engine", false);
         upd.setOnClickListener(vv -> updateEngine());
-        ec.addView(upd, new LinearLayout.LayoutParams(-1, dp(36)));
+        ec.addView(upd, new LinearLayout.LayoutParams(-1, dp(38)));
         inner.addView(ec);
-        inner.addView(space(12));
+        inner.addView(space(14));
 
-        LinearLayout c = card(this, 20, 14, SURF, true);
-        c.addView(label("OTHER SITES · your own cobalt server (optional)", 12, MUT, true));
-        c.addView(space(6));
+        LinearLayout c = card(this, 26, 18, SURF);
+        c.addView(sectionTitle("Other sites"));
+        c.addView(space(4));
+        c.addView(label("Your own cobalt server (optional)", 13, MUT, false));
+        c.addView(space(10));
+        LinearLayout sfield = new LinearLayout(this);
+        sfield.setBackground(round(SURF2, 14));
+        sfield.setPadding(dp(12), dp(2), dp(12), dp(2));
         serverBox = new EditText(this);
         serverBox.setHint("https://your-cobalt-instance");
         serverBox.setHintTextColor(MUT); serverBox.setTextColor(TXT); serverBox.setTextSize(14);
         serverBox.setBackground(null); serverBox.setSingleLine(true);
         serverBox.setText(prefs.getString("api", ""));
         serverBox.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        c.addView(serverBox);
-        c.addView(space(10));
+        sfield.addView(serverBox, new LinearLayout.LayoutParams(-1, -2));
+        c.addView(sfield);
+        c.addView(space(12));
         LinearLayout row = new LinearLayout(this);
         TextView save = chip("Save", true);
         save.setOnClickListener(vv -> {
@@ -625,85 +876,42 @@ public class MainActivity extends Activity {
         });
         TextView test = chip("Test", false);
         test.setOnClickListener(vv -> testServer());
-        row.addView(save, new LinearLayout.LayoutParams(0, dp(36), 1f));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        row.addView(save, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(38), 1f);
         tl.setMargins(dp(10), 0, 0, 0);
         row.addView(test, tl);
         c.addView(row);
-        c.addView(space(10));
+        c.addView(space(8));
         testStatus = label("", 13, MUT, false);
         c.addView(testStatus);
         inner.addView(c);
-        inner.addView(space(12));
-        TextView note = label("youtube, instagram and anything the community servers can't handle are extracted on your phone — no keys, no servers. public content only: private or logged-in posts aren't touched. long-press download to rip audio. extras sit in settings: whole playlist, subtitles, tags + cover art, grab on share.", 12, MUT, false);
+        inner.addView(space(14));
+        TextView note = label("YouTube, Instagram and anything the community servers can't handle are extracted on your phone — no keys, no servers. Public content only: private or logged-in posts aren't touched. Long-press Download to rip audio.", 12, MUT, false);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.setMargins(dp(6), 0, dp(6), 0);
+        note.setLayoutParams(np);
         inner.addView(note);
         inner.addView(space(16));
         String ver;
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { ver = "0.9"; }
-        inner.addView(label("Grab " + ver + " · built for ariful", 12, MUT, false));
+        TextView vf = label("Grab " + ver + " · built for ariful", 12, MUT, false);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+        vp.setMargins(dp(6), 0, 0, 0);
+        vf.setLayoutParams(vp);
+        inner.addView(vf);
+        inner.addView(space(8));
         return v;
     }
 
     LinearLayout prefRow(String name, String[] labs, String[] vals, String key) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.addView(label(name, 15, TXT, true));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        String cur = prefs.getString(key, vals[0]);
-        boolean have = false;
-        for (String val : vals) if (val.equals(cur)) have = true;
-        final String cval = have ? cur : vals[0];
-        for (int i2 = 0; i2 < labs.length; i2++) {
-            final String val = vals[i2];
-            TextView ch = chip(labs[i2], vals[i2].equals(cval));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
-            if (i2 > 0) lp.setMargins(dp(8), 0, 0, 0);
-            ch.setLayoutParams(lp);
-            ch.setOnClickListener(vv -> {
-                prefs.edit().putString(key, val).apply();
-                for (int k = 0; k < row.getChildCount(); k++) {
-                    TextView sib = (TextView) row.getChildAt(k);
-                    GradientDrawable g = (GradientDrawable) sib.getBackground();
-                    boolean sel2 = vals[k].equals(val);
-                    g.setColor(sel2 ? ACC : SURF2);
-                    sib.setTextColor(sel2 ? 0xFFFFFFFF : TXT);
-                }
-            });
-            row.addView(ch);
-        }
-        r.addView(row);
-        return r;
-    }
-
-    LinearLayout toggleRow(String name, final String key, boolean def) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.addView(label(name, 15, TXT, true));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        String cur = prefs.getString(key, def ? "on" : "off");
-        String[] labs = {"Off", "On"};
-        final String[] vals = {"off", "on"};
-        for (int i2 = 0; i2 < 2; i2++) {
-            final String val = vals[i2];
-            TextView ch = chip(labs[i2], val.equals(cur));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
-            if (i2 > 0) lp.setMargins(dp(8), 0, 0, 0);
-            ch.setLayoutParams(lp);
-            ch.setOnClickListener(vv -> {
-                prefs.edit().putString(key, val).apply();
-                for (int k = 0; k < row.getChildCount(); k++) {
-                    TextView sib = (TextView) row.getChildAt(k);
-                    GradientDrawable g = (GradientDrawable) sib.getBackground();
-                    boolean sel2 = vals[k].equals(val);
-                    g.setColor(sel2 ? ACC : SURF2);
-                    sib.setTextColor(sel2 ? 0xFFFFFFFF : TXT);
-                }
-            });
-            row.addView(ch);
-        }
-        r.addView(row);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(dp(2), 0, 0, dp(8));
+        TextView t = label(name, 15, TXT, true);
+        t.setLayoutParams(lp);
+        r.addView(t);
+        r.addView(segmented(labs, vals, key));
         return r;
     }
 
@@ -759,51 +967,62 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    int RED_TXT() { return 0xFFB3261E; }
-
     // ---------- dock + tabs ----------
 
     LinearLayout buildDock() {
-        LinearLayout dock = card(this, 28, 0, SURF, true);
+        // One UI bottom bar: icon in a pill indicator, label underneath
+        LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(56));
-        p.setMargins(dp(12), dp(6), dp(12), dp(10));
-        dock.setLayoutParams(p);
+        dock.setBackgroundColor(SURF);
+        if (m3) dock.setPadding(dp(8), dp(12), dp(8), dp(16));
+        else dock.setPadding(dp(8), dp(8), dp(8), dp(10));
+        dock.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         IconView.T[] icons = {IconView.T.HOME, IconView.T.FOLDER, IconView.T.GEAR};
+        String[] names = {"Home", "Library", "Settings"};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            FrameLayout cell = new FrameLayout(this);
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout pill = new FrameLayout(this);
+            pill.setId(2000 + i);
             IconView ic = new IconView(this, icons[i], MUT, SURF, 24);
             ic.setId(1000 + i);
             FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(dp(24), dp(24));
             il.gravity = Gravity.CENTER;
             ic.setLayoutParams(il);
-            cell.addView(ic);
-            View dot = new View(this);
-            GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(ACC);
-            dot.setBackground(g);
-            FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(dp(5), dp(5));
-            dl.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
-            dl.setMargins(0, 0, 0, dp(4));
-            dot.setLayoutParams(dl);
-            cell.addView(dot);
+            pill.addView(ic);
+            cell.addView(pill, new LinearLayout.LayoutParams(dp(64), dp(32)));
+            TextView lb = label(names[i], 11, MUT, false);
+            lb.setId(3000 + i);
+            lb.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+            ll.topMargin = dp(4);
+            cell.addView(lb, ll);
             cell.setOnClickListener(vv -> showTab(idx));
-            dock.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
+            dock.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         return dock;
     }
 
     void showTab(int i) {
+        sTab = i;
         homeView.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
         libView.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
         setView.setVisibility(i == 2 ? View.VISIBLE : View.GONE);
         for (int k = 0; k < 3; k++) {
             IconView ic = (IconView) findViewById(1000 + k);
-            if (ic != null) ic.setColor(k == i ? ACC : MUT);
-            ViewGroup cell = (ViewGroup) ic.getParent();
-            View dot = cell.getChildAt(1);
-            dot.setVisibility(k == i ? View.VISIBLE : View.GONE);
+            FrameLayout pill = (FrameLayout) findViewById(2000 + k);
+            TextView lb = (TextView) findViewById(3000 + k);
+            if (ic == null || pill == null || lb == null) continue;
+            ic.setColor(k == i ? NAV_ICON : MUT);
+            GradientDrawable pg = new GradientDrawable();
+            pg.setCornerRadius(dp(16));
+            pg.setColor(k == i ? NAV_PILL : 0x00000000);
+            pill.setBackground(pg);
+            lb.setTextColor(k == i ? (m3 ? TXT : ACC) : MUT);
+            lb.setTypeface(null, k == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
         if (i == 1) refreshLibrary();
         if (i == 0) refreshRecent();
@@ -844,14 +1063,12 @@ public class MainActivity extends Activity {
         String sub = j.isDirect ? "direct file" : (audio
                 ? ((d0 != null ? d0 : host) + " · audio " + af.toUpperCase(Locale.US))
                 : ((d0 != null ? d0 : host) + " · " + (vq.equals("best") ? "best" : vq + "p") + " " + container.toUpperCase(Locale.US)));
-        j.card = card(this, 20, 14, SURF, true);
+        j.card = card(this, 24, 14, SURF);
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout thf = new FrameLayout(this);
-        GradientDrawable tg = new GradientDrawable();
-        tg.setColor(SURF2); tg.setCornerRadius(dp(12));
-        thf.setBackground(tg);
+        thf.setBackground(round(SURF2, 16));
         j.jThumb = new android.widget.ImageView(this);
         j.jThumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         thf.addView(j.jThumb, new FrameLayout.LayoutParams(-1, -1));
@@ -866,30 +1083,29 @@ public class MainActivity extends Activity {
         j.tTitle = label(guess, 15, TXT, true);
         j.tTitle.setMaxLines(1); j.tTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tcol.addView(j.tTitle);
+        tcol.addView(space(2));
         j.tSub = label(sub, 12, ACC, false);
         tcol.addView(j.tSub);
         head.addView(tcol);
+        j.btnX = label("✕", 14, MUT, false);
+        j.btnX.setPadding(dp(10), dp(4), dp(2), dp(4));
+        head.addView(j.btnX);
         j.card.addView(head);
-        j.card.addView(space(8));
+        j.card.addView(space(10));
         j.bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         j.bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
         j.bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SURF2));
         j.card.addView(j.bar, new LinearLayout.LayoutParams(-1, -2));
         j.card.addView(space(6));
-        LinearLayout statRow = new LinearLayout(this);
-        statRow.setOrientation(LinearLayout.HORIZONTAL);
-        statRow.setGravity(Gravity.CENTER_VERTICAL);
         j.tStat = label("", 12, MUT, false);
-        j.tStat.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        statRow.addView(j.tStat);
-        j.btnX = label("✕", 14, MUT, false);
-        j.btnX.setPadding(dp(10), 0, dp(2), 0);
-        statRow.addView(j.btnX);
-        j.card.addView(statRow);
+        j.card.addView(j.tStat);
         j.btnX.setOnClickListener(vv -> {
             if (current == j) { cancelFlag = true; toast("cancelling…"); }
             else { queue.remove(j); queueWrap.removeView(j.card); }
         });
+        LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(-1, -2);
+        jp.setMargins(0, 0, 0, dp(10));
+        j.card.setLayoutParams(jp);
         queueWrap.addView(j.card);
         queue.addLast(j);
         if (busy) {
@@ -1266,8 +1482,11 @@ public class MainActivity extends Activity {
             if (engineCard != null && engineCard.getParent() == queueWrap) return;
             if (engineCard == null) buildEngineCard();
             if (engineCard.getParent() != null) ((android.view.ViewGroup) engineCard.getParent()).removeView(engineCard);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, 0, 0, dp(10));
+            engineCard.setLayoutParams(lp);
             queueWrap.addView(engineCard, 0);
-            engineCardSub.setText("the extractor ships separately now · ~51 mb · one-time setup");
+            engineCardSub.setText("The extractor ships separately · ~51 MB · one-time setup");
             engineCardBtn.setVisibility(View.VISIBLE);
             engineCardBtn.setText("Get engine");
             engineCardBar.setVisibility(View.GONE);
@@ -1282,19 +1501,40 @@ public class MainActivity extends Activity {
     }
 
     void buildEngineCard() {
-        engineCard = card(this, 20, 14, SURF, true);
-        engineCard.addView(label("Download engine", 15, TXT, true));
+        engineCard = card(this, 24, 16, SURF);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout eic = new FrameLayout(this);
+        eic.setBackground(round(ACC_CONT, 16));
+        IconView eiv = new IconView(this, IconView.T.DOWNLOAD, m3 ? NAV_ICON : ACC, SURF, 22);
+        eic.addView(eiv, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        row.addView(eic, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout tcol = new LinearLayout(this);
+        tcol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tcp = new LinearLayout.LayoutParams(0, -2, 1f);
+        tcp.setMargins(dp(12), 0, 0, 0);
+        tcol.setLayoutParams(tcp);
+        tcol.addView(label("Download engine", 15, TXT, true));
+        tcol.addView(space(2));
         engineCardSub = label("", 12, MUT, false);
-        engineCard.addView(engineCardSub);
-        engineCard.addView(space(8));
+        tcol.addView(engineCardSub);
+        row.addView(tcol);
+        engineCard.addView(row);
+        engineCard.addView(space(10));
         engineCardBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         engineCardBar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
         engineCardBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SURF2));
         engineCardBar.setVisibility(View.GONE);
         engineCard.addView(engineCardBar, new LinearLayout.LayoutParams(-1, -2));
-        engineCard.addView(space(6));
-        engineCardBtn = chip("Get engine", true);
-        engineCardBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(44)));
+        engineCard.addView(space(10));
+        engineCardBtn = new TextView(this);
+        engineCardBtn.setText("Get engine");
+        engineCardBtn.setTextSize(15); engineCardBtn.setGravity(Gravity.CENTER);
+        engineCardBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        engineCardBtn.setTextColor(ACC_ON);
+        engineCardBtn.setBackground(round(ACC, 24));
+        engineCardBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         engineCardBtn.setOnClickListener(vv -> engineStartDownload());
         engineCard.addView(engineCardBtn);
     }
@@ -1354,10 +1594,10 @@ public class MainActivity extends Activity {
         if (engineState.equals("ready")) {
             String yt = "";
             try { yt = " · yt-dlp " + YoutubeDL.getInstance().version(this); } catch (Exception e) {}
-            engineStatus.setText(engineBundled() ? ("built in" + yt) : ("installed · engine " + engineVersionName() + yt));
+            engineStatus.setText(engineBundled() ? ("Built in" + yt) : ("Installed · engine " + engineVersionName() + yt));
             engineStatus.setTextColor(MUT);
         } else if (engineState.equals("missing")) {
-            engineStatus.setText("not installed · grab it from the home screen (~51 mb, one-time)");
+            engineStatus.setText("Not installed · get it from the home screen (~51 MB, one-time)");
             engineStatus.setTextColor(RED_TXT());
         } else engineStatus.setText("checking…");
     }
@@ -1380,7 +1620,6 @@ public class MainActivity extends Activity {
         }
         engineStartDownload();
     }
-
 
     void runYtdl(final String raw, final boolean audio) {
         final String url = raw.contains("://") ? raw : "https://" + raw;
@@ -1527,10 +1766,10 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
         if (shown == 0 && (queueWrap == null || queueWrap.getChildCount() == 0)) {
-            TextView hint = label("downloads land in Downloads/Grab", 13, MUT, false);
-            hint.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView hint = label("Downloads land in Downloads/Grab", 13, MUT, false);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
-            hl.setMargins(0, dp(10), 0, dp(10));
+            hl.setMargins(dp(4), dp(4), 0, dp(10));
+            hint.setLayoutParams(hl);
             recentList.addView(hint, hl);
         }
     }
